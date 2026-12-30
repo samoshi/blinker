@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#05060f">
+<title>Blinker Checkpoint · An Invitation</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305060f'/%3E%3Cpath d='M5.5 13.5H15.5V7L27 16L15.5 25V18.5H5.5Z' fill='%23ffb020'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#05060f;--ink:#f7f3ea;--muted:#b8b6cc;--cy:#8af7ff;--vi:#b79bff;--pk:#ff9ecb;--gd:#ffd28a}
+body[data-theme="sunset"]{--bg:#160812;--cy:#ffb39b;--vi:#ff7aa8;--pk:#ffd28a;--gd:#ffe9a8}
+body[data-theme="forest"]{--bg:#04120d;--cy:#8affc1;--vi:#5ce0b0;--pk:#d9ff8a;--gd:#ffe28a}
+body[data-theme="arcade"]{--bg:#0a0418;--cy:#5ef2ff;--vi:#ff5edb;--pk:#ffe45e;--gd:#8affc1}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;min-height:100vh;overflow-x:hidden;display:flex;align-items:center;justify-content:center;padding:34px 20px;position:relative}
+canvas#stars{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.aurora{position:fixed;inset:-20%;z-index:0;pointer-events:none;filter:blur(80px);opacity:.55}
+.aurora i{position:absolute;border-radius:50%;display:block;mix-blend-mode:screen;animation:drift 16s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:46vw;height:46vw;left:-8vw;top:-10vw;background:#2946ff;animation-delay:-2s}
+.aurora i:nth-child(2){width:40vw;height:40vw;right:-6vw;top:10vh;background:#7a2cff;animation-delay:-7s}
+.aurora i:nth-child(3){width:38vw;height:38vw;left:20vw;bottom:-16vw;background:#00a6c8;animation-delay:-11s}
+.aurora i:nth-child(4){width:26vw;height:26vw;right:18vw;bottom:-6vw;background:#c8367a;animation-delay:-5s}
+@keyframes drift{from{transform:translate3d(-3%,-2%,0) scale(1)}to{transform:translate3d(4%,3%,0) scale(1.12)}}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(2,2,8,.75) 100%)}
+.grain{position:fixed;inset:-50%;z-index:2;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");animation:gr 1.1s steps(3) infinite}
+@keyframes gr{0%{transform:translate(0,0)}33%{transform:translate(-3%,2%)}66%{transform:translate(2%,-3%)}100%{transform:translate(0,0)}}
+.cursor{position:fixed;width:340px;height:340px;border-radius:50%;pointer-events:none;z-index:3;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(138,247,255,.14),rgba(183,155,255,.07) 45%,transparent 70%);transition:opacity .4s}
+body:after{content:"";position:fixed;inset:0;z-index:4;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px)}
+.topmeta{position:fixed;top:26px;left:0;right:0;z-index:20;display:flex;justify-content:space-between;padding:0 30px;font-size:9.5px;letter-spacing:.3em;text-transform:uppercase;color:rgba(247,243,234,.5);pointer-events:none}
+.topmeta b{color:var(--cy);font-weight:500}
+.scene{position:relative;z-index:10;width:100%;max-width:470px;perspective:1200px}
+.card{position:relative;transform-style:preserve-3d;transition:transform .25s ease-out}
+.frame{position:relative;border-radius:30px;padding:1.5px;overflow:hidden;background:conic-gradient(from var(--ang,0deg),#8af7ff,#b79bff,#ff9ecb,#ffd28a,#8af7ff);box-shadow:0 40px 100px -30px rgba(0,0,0,.9),0 0 90px -30px rgba(138,247,255,.55);animation:spin 9s linear infinite}
+@property --ang{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes spin{to{--ang:360deg}}
+.inner{position:relative;border-radius:29px;background:linear-gradient(175deg,rgba(18,20,46,.96),rgba(8,9,24,.98));padding:42px 28px 32px;overflow:hidden;text-align:center}
+.inner:before{content:"";position:absolute;inset:11px;border:1px solid rgba(138,247,255,.18);border-radius:20px;pointer-events:none}
+.shine{position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.08) 45%,rgba(255,255,255,.16) 50%,rgba(255,255,255,.08) 55%,transparent 70%);transform:translateX(-120%);animation:sheen 7s ease-in-out infinite;pointer-events:none}
+@keyframes sheen{0%,55%{transform:translateX(-130%)}80%,100%{transform:translateX(130%)}}
+.stage{display:none}
+.stage.on{display:block;animation:enter .9s cubic-bezier(.16,.9,.3,1.1) both}
+@keyframes enter{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+.eyeseal{width:86px;height:86px;margin:0 auto 20px;position:relative;display:grid;place-items:center}
+.eyeseal .ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#8af7ff,#b79bff,#ff9ecb,#ffd28a,#8af7ff);animation:spin 6s linear infinite;filter:drop-shadow(0 0 16px rgba(138,247,255,.55))}
+.eyeseal .ring:after{content:"";position:absolute;inset:3px;border-radius:50%;background:#0a0c20}
+.eyeseal .lidtop,.eyeseal .lidbot{position:absolute;left:16px;right:16px;height:26px;background:linear-gradient(180deg,#f7f3ea,#ffd6ea);z-index:2;animation:sealblink 4.2s ease-in-out infinite}
+.eyeseal .lidtop{top:17px;border-radius:28px 28px 6px 6px;transform-origin:bottom}
+.eyeseal .lidbot{bottom:17px;border-radius:6px 6px 28px 28px;transform-origin:top}
+.eyeseal .pupil{position:absolute;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#8af7ff 40%,#3b59ff 75%,#141a4a);box-shadow:0 0 16px rgba(138,247,255,.9);z-index:3;animation:pupil 4.2s ease-in-out infinite}
+@keyframes sealblink{0%,42%,58%,100%{transform:scaleY(1)}50%{transform:scaleY(.06)}}
+@keyframes pupil{0%,42%,58%,100%{transform:scale(1)}50%{transform:scale(.4)}}
+.eyeseal span{position:absolute;z-index:4;font-size:9px;letter-spacing:.28em;color:#05060f;font-weight:700;opacity:0}
+.kicker{font-size:10.5px;letter-spacing:.34em;text-transform:uppercase;color:var(--cy);font-weight:500;margin-bottom:14px}
+h1{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(46px,13vw,64px);line-height:.9;letter-spacing:-1px;background:linear-gradient(180deg,#ffffff 15%,#c9f6ff 50%,#b79bff 85%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 24px rgba(138,247,255,.25))}
+h1 em{display:block;font-style:italic;font-weight:500;font-size:.52em;letter-spacing:0;color:var(--gd);-webkit-text-fill-color:var(--gd);margin-top:8px}
+.rule{display:flex;align-items:center;gap:12px;margin:20px 0 16px;color:rgba(255,210,138,.75)}
+.rule:before,.rule:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(255,210,138,.55),transparent)}
+.rule span{font-size:12px;animation:turn 8s linear infinite;display:inline-block}
+@keyframes turn{to{transform:rotate(360deg)}}
+.body{font-size:15px;line-height:1.6;color:var(--muted)}
+.body strong{color:var(--ink);font-weight:500}
+.details{margin:22px auto 4px;text-align:left;display:grid;gap:10px;max-width:310px}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;border-bottom:1px dashed rgba(255,255,255,.13);padding-bottom:9px}
+.row .k{color:var(--cy);letter-spacing:.14em;text-transform:uppercase;font-size:10px;padding-top:2px}
+.row .v{color:var(--ink);text-align:right}
+.rsvp{margin-top:24px;font-size:10px;letter-spacing:.34em;text-transform:uppercase;color:var(--muted)}
+.btns{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+button{position:relative;font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:700;letter-spacing:.02em;border:0;border-radius:16px;padding:16px 18px;cursor:pointer;color:#0a0a1a;background:linear-gradient(135deg,#fff6dd,#ffd28a 30%,#ff9ecb 65%,#b79bff 100%);background-size:200% 200%;box-shadow:0 14px 34px -10px rgba(255,158,203,.55),inset 0 1px 0 rgba(255,255,255,.7);transition:transform .16s ease,box-shadow .2s ease,background-position .4s ease;overflow:hidden}
+button:hover{transform:translateY(-2px) scale(1.015);background-position:100% 50%;box-shadow:0 18px 40px -8px rgba(183,155,255,.7)}
+button:active{transform:translateY(0) scale(.985)}
+button:focus-visible{outline:2px solid var(--cy);outline-offset:3px}
+button:after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:sweep 3.8s ease-in-out infinite}
+@keyframes sweep{0%,60%{left:-60%}85%,100%{left:130%}}
+button.alt{color:var(--ink);background:rgba(255,255,255,.055);box-shadow:none;border:1px solid rgba(255,255,255,.18)}
+button.alt:after{display:none}
+button.alt:hover{background:rgba(255,255,255,.1)}
+.checkpoint{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(38px,10.5vw,56px);line-height:.9;letter-spacing:-.3px;margin:6px 0 4px;color:#fff;background:linear-gradient(180deg,#fff,#c9f6ff 45%,#ff9ecb 95%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 28px rgba(183,155,255,.55));animation:pulseglow 2.6s ease-in-out infinite}
+@keyframes pulseglow{0%,100%{filter:drop-shadow(0 0 18px rgba(183,155,255,.45))}50%{filter:drop-shadow(0 0 40px rgba(138,247,255,.85))}}
+.lore{font-size:14px;line-height:1.65;color:var(--muted);text-align:left;margin:18px auto 0;max-width:320px}
+.lore li{margin:0 0 10px;padding-left:24px;position:relative;list-style:none;transition:color .2s,transform .2s}
+.lore li:hover{color:var(--ink);transform:translateX(3px)}
+.lore li:before{content:"✦";position:absolute;left:0;top:0;color:var(--gd);font-size:11px;animation:tw 2.2s ease-in-out infinite}
+.lore li:nth-child(2):before{animation-delay:-.5s;color:var(--cy)}
+.lore li:nth-child(3):before{animation-delay:-1s;color:var(--pk)}
+.lore li:nth-child(4):before{animation-delay:-1.5s;color:var(--vi)}
+@keyframes tw{0%,100%{opacity:.45;transform:scale(.85)}50%{opacity:1;transform:scale(1.25)}}
+.ticket{margin:20px auto 0;max-width:300px;border:1px dashed rgba(255,210,138,.5);border-radius:16px;padding:14px 16px;font-size:12px;color:var(--muted);letter-spacing:.04em;background:linear-gradient(135deg,rgba(255,210,138,.07),rgba(183,155,255,.07));position:relative}
+.ticket:before,.ticket:after{content:"";position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#0a0c20;transform:translateY(-50%);border:1px dashed rgba(255,210,138,.5)}
+.ticket:before{left:-8px;border-right:0}
+.ticket:after{right:-8px;border-left:0}
+.ticket b{color:var(--ink);font-weight:500}
+.serial{display:block;margin-top:8px;font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:rgba(138,247,255,.8)}
+.foot{margin-top:22px;font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:rgba(184,182,204,.85)}
+.lids{position:fixed;inset:0;z-index:100;pointer-events:none}
+.lids i{position:absolute;left:0;right:0;height:50.5%;background:#02030a;box-shadow:0 0 80px rgba(0,0,0,.9);transition:transform 1.5s cubic-bezier(.7,0,.2,1)}
+.lids .top{top:0;transform-origin:top;border-bottom:1px solid rgba(138,247,255,.15)}
+.lids .bot{bottom:0;transform-origin:bottom;border-top:1px solid rgba(138,247,255,.15)}
+.lids.open .top{transform:scaleY(0)}
+.lids.open .bot{transform:scaleY(0)}
+.lids.close .top{transform:scaleY(1)}
+.lids.close .bot{transform:scaleY(1)}
+.lash{position:fixed;left:50%;top:50%;z-index:101;width:min(62vw,420px);height:2px;transform:translate(-50%,-50%) scaleX(0);background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 30px #8af7ff;pointer-events:none;opacity:0}
+.lash.blink{animation:lash 0.5s ease-in-out}
+@keyframes lash{0%{transform:translate(-50%,-50%) scaleX(0);opacity:0}40%{transform:translate(-50%,-50%) scaleX(1);opacity:1}100%{transform:translate(-50%,-50%) scaleX(0);opacity:0}}
+.sound{position:fixed;bottom:24px;right:24px;z-index:30;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(10,12,28,.6);color:var(--muted);font-size:15px;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px);padding:0}
+.sound:after{display:none}
+.sound:hover{color:#fff;border-color:rgba(138,247,255,.6);transform:none}
+.hint{position:fixed;bottom:26px;left:0;right:0;text-align:center;z-index:20;font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:rgba(184,182,204,.45);pointer-events:none}
+.stats{position:fixed;bottom:26px;left:26px;z-index:20;font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:rgba(184,182,204,.6);opacity:0;transition:opacity .6s;pointer-events:none}
+.stats.on{opacity:1}
+.stats b{color:var(--cy);font-weight:500}
+body[data-theme="sunset"] .aurora{filter:blur(80px) hue-rotate(-55deg)}
+body[data-theme="forest"] .aurora{filter:blur(80px) hue-rotate(70deg)}
+body[data-theme="arcade"] .aurora{filter:blur(80px) hue-rotate(150deg) saturate(1.4)}
+body[data-theme="sunset"] .checkpoint{background:linear-gradient(180deg,#fff,#ffd6c9 45%,#ff9ecb 95%);-webkit-background-clip:text;background-clip:text}
+body[data-theme="forest"] .checkpoint{background:linear-gradient(180deg,#fff,#c9ffe0 45%,#d9ff8a 95%);-webkit-background-clip:text;background-clip:text}
+body[data-theme="arcade"] .checkpoint{background:linear-gradient(180deg,#fff,#9ef6ff 45%,#ff5edb 95%);-webkit-background-clip:text;background-clip:text}
+.play{margin:20px auto 0;max-width:320px}
+.playlabel{font-size:9px;letter-spacing:.3em;text-transform:uppercase;color:rgba(184,182,204,.65);margin-bottom:10px}
+.playbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button.mini{font-size:11.5px;padding:12px 8px;border-radius:12px;background:rgba(255,255,255,.055);color:var(--ink);border:1px solid rgba(255,255,255,.18);box-shadow:none;letter-spacing:.08em;text-transform:uppercase;font-weight:500}
+button.mini:after{display:none}
+button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255,.55);transform:translateY(-1px);box-shadow:none}
+.playmsg{margin-top:12px;font-size:12px;line-height:1.5;color:var(--muted);min-height:18px}
+.playmsg b{color:var(--cy);font-weight:500}
+.special .kicker{color:var(--gd)}
+.special .serial{color:var(--gd)}
+@media (max-width:480px){.topmeta{padding:0 20px;font-size:8.5px}.inner{padding:36px 20px 28px}.hint{display:none}}
+@media (prefers-reduced-motion: reduce){*,*:before,*:after{animation:none !important;transition:none !important}.lids{display:none}}
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="cursor" id="cursor" aria-hidden="true"></div>
+<div class="topmeta"><span>Private <b>·</b> One guest</span><span id="clock"><b>·</b></span></div>
+<script>
+(function(){
+  var q={};location.search.replace(/\?/,'').split('&').forEach(function(p){var kv=p.split('=');if(kv[0])q[decodeURIComponent(kv[0])]=decodeURIComponent((kv[1]||'').replace(/\+/g,' '));});
+  var to=(q.to||'Ellebelletje').slice(0,24), from=(q.from||'Sam').slice(0,24);
+  window.__blinker={to:to,from:from};
+})();
+</script>
+
+<main class="scene">
+  <div class="card" id="tilt">
+    <div class="frame">
+      <div class="inner">
+        <div class="shine"></div>
+        <div class="stage on" id="invite">
+          <div class="eyeseal" aria-hidden="true"><div class="ring"></div><div class="lidtop"></div><div class="pupil"></div><div class="lidbot"></div></div>
+          <div class="kicker">By special request</div>
+          <h1><span id="guestName">Ellebelletje</span><em>you are invited</em></h1>
+          <div class="rule"><span>⟡</span></div>
+          <p class="body">To a private <strong>Blinker Checkpoint</strong>. One guest only. No plus ones, no excuses, no skipping.</p>
+          <div class="details">
+            <div class="row"><span class="k">When</span><span class="v">Tonight, right now</span></div>
+            <div class="row"><span class="k">Where</span><span class="v">Bathroom</span></div>
+            <div class="row"><span class="k">Dress code</span><span class="v">Comfy. Very comfy.</span></div>
+            <div class="row"><span class="k">Bring</span><span class="v">Yourself, your lungs</span></div>
+          </div>
+          <div class="rsvp">Kindly respond</div>
+          <div class="btns">
+            <button type="button" id="yes">Accept invitation</button>
+            <button type="button" class="alt" id="obviously">Obviously yes</button>
+          </div>
+        </div>
+        <div class="stage" id="checkpoint" aria-live="polite">
+          <div class="eyeseal" aria-hidden="true"><div class="ring"></div><div class="lidtop"></div><div class="pupil"></div><div class="lidbot"></div></div>
+          <div class="kicker">Invitation accepted</div>
+          <h1 class="checkpoint">BLINKER<br>CHECKPOINT</h1>
+          <div class="rule"><span>⟡</span></div>
+          <ul class="lore">
+            <li>At every checkpoint, one blinker is taken. No exceptions.</li>
+            <li>Blinking is legal. Skipping is not.</li>
+            <li>If you laugh, the checkpoint resets.</li>
+            <li>Terms may be extended indefinitely by mutual giggling.</li>
+          </ul>
+          <div class="ticket">
+            Guest: <b id="guestTicket">Ellebelletje</b> · Seat: <b>next to me</b> · Valid: <b>until we say so</b>
+            <span class="serial" id="serial"></span>
+            <span class="serial" id="cptag"></span>
+          </div>
+          <div class="play">
+            <div class="playlabel">Checkpoint deck</div>
+            <div class="playbtns">
+              <button type="button" class="mini" id="nextCp">Next checkpoint</button>
+              <button type="button" class="mini" id="themeBtn">Swap theme</button>
+              <button type="button" class="mini" id="takeBlink">Take a blinker</button>
+              <button type="button" class="mini" id="stomp">We stomped</button>
+            </div>
+            <div class="playmsg" id="playmsg"><b>Blinks taken:</b> 0 · legal so far</div>
+          </div>
+          <div class="foot">See you in a minute ✦</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="hint">Move your cursor · Then accept</div>
+<div class="stats" id="stats"></div>
+<button class="sound" id="sound" type="button" aria-label="Toggle sound">♪</button>
+<div class="lash" id="lash"></div>
+<div class="lids" id="lids"><i class="top"></i><i class="bot"></i></div>
+
+<script>
+(function(){
+  var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var who=window.__blinker||{to:'Ellebelletje',from:'Sam'};
+  document.getElementById('guestName').textContent=who.to;
+  document.getElementById('guestTicket').textContent=who.to;
+
+  setTimeout(function(){document.getElementById('lids').classList.add('open');}, reduce?0:520);
+
+  function tick(){
+    var d=new Date();
+    var t=d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit',hour12:false});
+    document.getElementById('clock').innerHTML='<b>·</b> '+t+' · Amsterdam';
+    if(t==='16:20'&&!document.body.getAttribute('data-420')){
+      document.body.setAttribute('data-420','1');
+      try{serial='Checkpoint · No. 420';serialEl.textContent=serial;tagEl.textContent='4:20 CHECKPOINT · 16:20 EDITION';document.getElementById('playmsg').innerHTML='<b>4:20 CHECKPOINT.</b> It is 16:20 in Amsterdam. Blink slowly.';}catch(e){}
+    }
+  }
+  tick(); setInterval(tick,15000);
+
+  var cv=document.getElementById('stars'),cx=cv.getContext('2d'),stars=[],W,H;
+  function size(){W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio;cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';}
+  function make(){stars=[];var n=Math.min(260,Math.floor(innerWidth*innerHeight/6500));for(var i=0;i<n;i++){stars.push({x:Math.random()*W,y:Math.random()*H,r:(Math.random()*1.4+.25)*devicePixelRatio,a:Math.random()*Math.PI*2,s:Math.random()*.9+.2,dx:(Math.random()-.5)*.06*devicePixelRatio,dy:(Math.random()-.5)*.06*devicePixelRatio,c:Math.random()<.3?'138,247,255':(Math.random()<.5?'255,210,138':'255,255,255')});}}
+  size();make();addEventListener('resize',function(){size();make();});
+  function loop(){
+    cx.clearRect(0,0,W,H);
+    for(var i=0;i<stars.length;i++){var s=stars[i];s.a+=.012*s.s;s.x+=s.dx;s.y+=s.dy;if(s.x<0)s.x=W;if(s.x>W)s.x=0;if(s.y<0)s.y=H;if(s.y>H)s.y=0;var o=.35+.65*(.5+.5*Math.sin(s.a));cx.beginPath();cx.fillStyle='rgba('+s.c+','+(o*.85)+')';cx.arc(s.x,s.y,s.r,0,6.283);cx.fill();}
+    requestAnimationFrame(loop);
+  }
+  if(!reduce) loop();
+
+  var cur=document.getElementById('cursor');
+  addEventListener('pointermove',function(e){cur.style.left=e.clientX+'px';cur.style.top=e.clientY+'px';});
+
+  var tilt=document.getElementById('tilt');
+  if(matchMedia('(hover:hover)').matches&&!reduce){
+    addEventListener('pointermove',function(e){
+      var nx=(e.clientX/innerWidth-.5),ny=(e.clientY/innerHeight-.5);
+      tilt.style.transform='rotateY('+(nx*7)+'deg) rotateX('+(-ny*7)+'deg)';
+    });
+    addEventListener('pointerleave',function(){tilt.style.transform='none';});
+  }
+
+  var soundOn=false,actx=null;
+  var sbtn=document.getElementById('sound');
+  function beep(){
+    if(!soundOn)return;
+    try{
+      actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+      var notes=[523.25,659.25,783.99,1046.5,1318.5];
+      notes.forEach(function(f,i){
+        var o=actx.createOscillator(),g=actx.createGain();
+        o.type='sine';o.frequency.value=f;
+        var t=actx.currentTime+i*.085;
+        g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.12,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.9);
+        o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+1);
+      });
+    }catch(e){}
+  }
+  sbtn.addEventListener('click',function(){soundOn=!soundOn;sbtn.style.color=soundOn?'#8af7ff':'';sbtn.textContent=soundOn?'♫':'♪';if(soundOn)beep();});
+
+  var invite=document.getElementById('invite'),checkpoint=document.getElementById('checkpoint');
+  var serialEl=document.getElementById('serial'),tagEl=document.getElementById('cptag');
+  var serial='Checkpoint · No. '+String(Math.floor(100+Math.random()*900));
+  serialEl.textContent=serial;
+  var deck=[
+    {no:'1337',tag:'LEET CHECKPOINT',msg:'<b>LEET CHECKPOINT.</b> Elite status granted. One bonus blinker each.'},
+    {no:'420',tag:'4:20 CHECKPOINT',msg:'<b>4:20 CHECKPOINT.</b> Time is a construct. Blink slowly.'},
+    {no:'69',tag:'NICE CHECKPOINT',msg:'<b>NICE CHECKPOINT.</b> Nice.'},
+    {no:'777',tag:'JACKPOT CHECKPOINT',msg:'<b>JACKPOT CHECKPOINT.</b> Three sevens. The house always blinks.'},
+    {no:'404',tag:'CHECKPOINT NOT FOUND',msg:'<b>404: CHECKPOINT NOT FOUND.</b> Where were we?'},
+    {no:'708',tag:'HOUSE SPECIAL',msg:'<b>HOUSE SPECIAL.</b> Original house number. House rules apply.'}
+  ];
+  var deckI=-1;
+  function setSpecial(d){
+    serial='Checkpoint · No. '+d.no;
+    serialEl.textContent=serial;
+    tagEl.textContent=d.tag;
+    document.getElementById('playmsg').innerHTML=d.msg;
+    document.getElementById('checkpoint').classList.add('special');
+    burst();
+  }
+  var pinged=false,done=false;
+  var statsEl=document.getElementById('stats');
+  var st={opens:0,accepts:0};
+  function showStats(){statsEl.innerHTML='Opened <b>'+st.opens+'</b> times · Accepted <b>'+st.accepts+'</b> times';statsEl.classList.add('on');}
+  function counter(key,inc,slot){
+    var url='https://abacus.jasoncameron.dev/'+(inc?'hit':'get')+'/blinker-checkpoint-live-9f3k2m7q/'+key;
+    return fetch(url).then(function(r){return r.json();}).then(function(j){if(j&&typeof j.value==='number'){st[slot]=j.value;showStats();}return j;}).catch(function(){});
+  }
+  counter('opens',true,'opens');
+  counter('accepts',false,'accepts');
+  function ping(){
+    if(pinged)return;pinged=true;
+    try{fetch('https://ntfy.adminforge.de/blinker-checkpoint-9f3k2m7q',{method:'POST',body:who.to+' has accepted the Blinker Checkpoint. '+serial+' (accept #'+(st.accepts+1)+')'});}catch(e){}
+    counter('accepts',true,'accepts');
+  }
+  function accept(){
+    if(done)return;done=true;
+    ping();beep();
+    var hintEl=document.querySelector('.hint');if(hintEl)hintEl.style.display='none';
+    var lids=document.getElementById('lids'),lash=document.getElementById('lash');
+    lash.classList.add('blink');
+    lids.classList.remove('open');lids.classList.add('close');
+    if(reduce){invite.classList.remove('on');checkpoint.classList.add('on');burst();return;}
+    setTimeout(function(){
+      invite.classList.remove('on');checkpoint.classList.add('on');
+      lash.classList.remove('blink');void lash.offsetWidth;lash.classList.add('blink');
+      lids.classList.remove('close');lids.classList.add('open');
+      burst();
+    },560);
+    setTimeout(function(){lids.style.display='none';},2400);
+  }
+  document.getElementById('yes').addEventListener('click',accept);
+  document.getElementById('obviously').addEventListener('click',accept);
+
+  document.getElementById('nextCp').addEventListener('click',function(){
+    deckI=(deckI+1)%deck.length;
+    setSpecial(deck[deckI]);
+    beep();
+  });
+
+  var themes=['','sunset','forest','arcade'],themeI=0;
+  try{var saved=localStorage.getItem('blinker-theme');themeI=Math.max(0,themes.indexOf(saved||''));}catch(e){}
+  function applyTheme(){
+    document.body.setAttribute('data-theme',themes[themeI]);
+    try{localStorage.setItem('blinker-theme',themes[themeI]);}catch(e){}
+  }
+  applyTheme();
+  document.getElementById('themeBtn').addEventListener('click',function(){
+    themeI=(themeI+1)%themes.length;applyTheme();beep();
+    var t=themes[themeI]||'midnight';
+    document.getElementById('playmsg').innerHTML='<b>Theme:</b> '+t+' · '+who.from+' picked the lights.';
+  });
+
+  var blinks=0;
+  try{blinks=parseInt(localStorage.getItem('blinker-count')||'0',10)||0;}catch(e){}
+  var bm=document.getElementById('playmsg');
+  function showBlinks(){
+    var tail='legal so far';
+    if(blinks===1)tail='one down. No skipping.';
+    else if(blinks>=7)tail='the legal limit. Anything more is showing off.';
+    else if(blinks>=3)tail='fully legal. Giggling expected.';
+    bm.innerHTML='<b>Blinks taken:</b> '+blinks+' · '+tail;
+  }
+  document.getElementById('takeBlink').addEventListener('click',function(){
+    blinks++;try{localStorage.setItem('blinker-count',String(blinks));}catch(e){}
+    var lash=document.getElementById('lash');lash.classList.remove('blink');void lash.offsetWidth;lash.classList.add('blink');
+    showBlinks();beep();
+  });
+
+  document.getElementById('stomp').addEventListener('click',function(){
+    burst();beep();
+    document.getElementById('playmsg').innerHTML='<b>STOMPED.</b> Checkpoint extended. We celebrate with one more blinker.';
+  });
+
+  function burst(){
+    try{
+      var c=document.createElement('canvas');c.style.cssText='position:fixed;inset:0;z-index:60;pointer-events:none;width:100%;height:100%';
+      c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;document.body.appendChild(c);
+      var x=c.getContext('2d'),cols=['#8af7ff','#b79bff','#ff9ecb','#ffd28a','#ffffff'],ps=[];
+      var cx0=c.width/2,cy0=c.height*.42;
+      for(var i=0;i<160;i++){var a=Math.random()*6.283,sp=(Math.random()*9+2)*devicePixelRatio;ps.push({x:cx0,y:cy0,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-4*devicePixelRatio,r:(Math.random()*4+1.5)*devicePixelRatio,c:cols[Math.floor(Math.random()*cols.length)],life:1,rot:Math.random()*6});}
+      var start=performance.now();
+      function draw(t){
+        var el=t-start;x.clearRect(0,0,c.width,c.height);
+        var alive=false;
+        for(var i=0;i<ps.length;i++){var p=ps[i];p.vy+=.12*devicePixelRatio;p.vx*=.985;p.vy*=.985;p.x+=p.vx;p.y+=p.vy;p.life-=.009;p.rot+=.08;if(p.life>0){alive=true;x.save();x.globalAlpha=Math.max(0,p.life);x.translate(p.x,p.y);x.rotate(p.rot);x.fillStyle=p.c;x.fillRect(-p.r,-p.r*.5,p.r*2,p.r);x.restore();}}
+        if(alive&&el<2600)requestAnimationFrame(draw);else c.remove();
+      }
+      requestAnimationFrame(draw);
+    }catch(e){}
+  }
+})();
+</script>
+</body>
+</html>
