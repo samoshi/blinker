@@ -142,9 +142,19 @@ button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255
 <div class="topmeta"><span>Private <b>·</b> One guest</span><span id="clock"><b>·</b></span></div>
 <script>
 (function(){
-  var q={};location.search.replace(/\?/,'').split('&').forEach(function(p){var kv=p.split('=');if(kv[0])q[decodeURIComponent(kv[0])]=decodeURIComponent((kv[1]||'').replace(/\+/g,' '));});
-  var to=(q.to||'Ellebelletje').slice(0,24), from=(q.from||'Sam').slice(0,24);
-  window.__blinker={to:to,from:from};
+  function get(name){
+    var raw='';
+    if(!location.search)return '';
+    location.search.replace(/^\?/,'').split('&').forEach(function(p){
+      if(!p||raw)return;
+      var i=p.indexOf('='),k=p.slice(0,i<0?p.length:i),v=i<0?'':p.slice(i+1);
+      try{k=decodeURIComponent(k.replace(/\+/g,' '));}catch(e){return;}
+      if(k!==name)return;
+      try{raw=decodeURIComponent(v.replace(/\+/g,' '));}catch(e){raw='';}
+    });
+    return raw.replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,24);
+  }
+  window.__blinker={to:get('to'),from:get('from')};
 })();
 </script>
 
@@ -156,7 +166,7 @@ button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255
         <div class="stage on" id="invite">
           <div class="eyeseal" aria-hidden="true"><div class="ring"></div><div class="lidtop"></div><div class="pupil"></div><div class="lidbot"></div></div>
           <div class="kicker">By special request</div>
-          <h1><span id="guestName">Ellebelletje</span><em>you are invited</em></h1>
+          <h1><span id="guestName">Someone</span><em id="guestLine">has an invitation for you</em></h1>
           <div class="rule"><span>⟡</span></div>
           <p class="body">To a private <strong>Blinker Checkpoint</strong>. One guest only. No plus ones, no excuses, no skipping.</p>
           <div class="details">
@@ -183,7 +193,7 @@ button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255
             <li>Terms may be extended indefinitely by mutual giggling.</li>
           </ul>
           <div class="ticket">
-            Guest: <b id="guestTicket">Ellebelletje</b> · Seat: <b>next to me</b> · Valid: <b>until we say so</b>
+            Guest: <b id="guestTicket">Guest</b> · Seat: <b>next to me</b> · Valid: <b>until we say so</b>
             <span class="serial" id="serial"></span>
             <span class="serial" id="cptag"></span>
           </div>
@@ -213,9 +223,12 @@ button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255
 <script>
 (function(){
   var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var who=window.__blinker||{to:'Ellebelletje',from:'Sam'};
-  document.getElementById('guestName').textContent=who.to;
-  document.getElementById('guestTicket').textContent=who.to;
+  var who=window.__blinker||{to:'',from:''};
+  var to=who.to||'Someone', from=who.from||'a friend';
+  var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  document.getElementById('guestName').textContent=to;
+  document.getElementById('guestTicket').textContent=who.to?to:'Guest';
+  document.getElementById('guestLine').textContent=who.to?'you are invited':'has an invitation for you';
 
   setTimeout(function(){document.getElementById('lids').classList.add('open');}, reduce?0:520);
 
@@ -304,7 +317,7 @@ button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255
   counter('accepts',false,'accepts');
   function ping(){
     if(pinged)return;pinged=true;
-    try{fetch('https://ntfy.adminforge.de/blinker-checkpoint-9f3k2m7q',{method:'POST',body:who.to+' has accepted the Blinker Checkpoint. '+serial+' (accept #'+(st.accepts+1)+')'});}catch(e){}
+    try{fetch('https://ntfy.adminforge.de/blinker-checkpoint-9f3k2m7q',{method:'POST',body:to+' has accepted the Blinker Checkpoint. '+serial+' (accept #'+(st.accepts+1)+')'});}catch(e){}
     counter('accepts',true,'accepts');
   }
   function accept(){
@@ -342,7 +355,7 @@ button.mini:hover{background:rgba(255,255,255,.11);border-color:rgba(138,247,255
   document.getElementById('themeBtn').addEventListener('click',function(){
     themeI=(themeI+1)%themes.length;applyTheme();beep();
     var t=themes[themeI]||'midnight';
-    document.getElementById('playmsg').innerHTML='<b>Theme:</b> '+t+' · '+who.from+' picked the lights.';
+    document.getElementById('playmsg').innerHTML='<b>Theme:</b> '+t+' · '+esc(from)+' picked the lights.';
   });
 
   var blinks=0;
