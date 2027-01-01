@@ -689,16 +689,17 @@
     }
   }
 
-  /* ---------- Checkpoint builder and Frog gate ---------- */
+  /* ---------- Checkpoint builder and game gates ---------- */
   function checkpointQuery() {
     var h = String(location.hash || '');
     var i = h.indexOf('?');
     return new URLSearchParams(i >= 0 ? h.slice(i + 1) : '');
   }
-  function frogGateParams() {
+  function checkpointGateParams() {
     var q = checkpointQuery();
-    if (String(q.get('gate') || '').toLowerCase() !== 'frog') return null;
-    return { gate: 'frog', to: C.cleanName(q.get('to')), from: C.cleanName(q.get('from')) };
+    var gate = String(q.get('gate') || '').toLowerCase();
+    if (gate !== 'frog' && gate !== 'pixels') return null;
+    return { gate: gate, to: C.cleanName(q.get('to')), from: C.cleanName(q.get('from')) };
   }
   function gateKey(params, slot) {
     return 'blinker-hub-gate-v1:' + params.gate + '|' + (params.to || 'Someone') + '|' + (params.from || '') + (slot || '');
@@ -711,14 +712,14 @@
   }
 
   function renderCheckpoint() {
-    var gp = frogGateParams();
-    if (gp) { renderFrogGate(gp); return; }
+    var gp = checkpointGateParams();
+    if (gp) { renderCheckpointGate(gp); return; }
     appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
-      '<div class="page-head"><div class="kicker">Checkpoint</div><h1>Make an invitation</h1><p>Choose an open link, the Egg Blinker gate, or the Frog &amp; Palette gate. Links without a gate still open straight to the old invitation. Old links keep working.</p></div>' +
+      '<div class="page-head"><div class="kicker">Checkpoint</div><h1>Make an invitation</h1><p>Choose an open link, Egg Blinker, Frog &amp; Palette or Pixel Post. Links without a gate still open straight to the old invitation. Old links keep working.</p></div>' +
       '<form class="panel form" id="cpForm" novalidate>' +
         '<div class="two"><div class="field"><label for="cpTo">Guest name</label><input id="cpTo" maxlength="24" autocomplete="off" placeholder="Ellie"></div>' +
         '<div class="field"><label for="cpFrom">Your name</label><input id="cpFrom" maxlength="24" autocomplete="off" placeholder="Sam" value="' + esc(state.profile.name) + '"></div></div>' +
-        '<div class="field"><label for="cpGate">Gate on the link</label><select id="cpGate"><option value="none">No gate. Opens the invitation</option><option value="egg">Egg Blinker gate</option><option value="frog">Frog &amp; Palette gate (Catnap)</option></select></div>' +
+        '<div class="field"><label for="cpGate">Gate on the link</label><select id="cpGate"><option value="none">No gate. Opens the invitation</option><option value="egg">Egg Blinker gate</option><option value="frog">Frog &amp; Palette gate (Catnap)</option><option value="pixels">Pixel Post gate (2 pictures)</option></select></div>' +
         '<label class="checkrow" id="cpSkipRow" hidden><input type="checkbox" id="cpSkip"><span>I am the sender and want to skip the gate<small>Adds <code>skip=1</code>. Only works with the Egg Blinker gate.</small></span></label>' +
         '<button type="submit" class="btn primary">Build link</button>' +
         '<div id="cpResult" hidden><div class="link-box"><input id="cpLink" readonly aria-label="Checkpoint link"><div class="btn-row"><button type="button" class="btn alt small" id="cpCopy">Copy link</button><a class="btn ghost small" id="cpOpen" target="_blank" rel="noopener">Open checkpoint</a></div></div><p class="small muted" style="margin-top:9px">Send this link to your guest. It opens the gate or invitation you picked.</p></div>' +
@@ -733,12 +734,12 @@
       e.preventDefault();
       var to = C.cleanName($('#cpTo').value), from = C.cleanName($('#cpFrom').value);
       var mode = gateSel.value, built;
-      if (mode === 'frog') {
+      if (mode === 'frog' || mode === 'pixels') {
         built = new URL(location.href);
         var q = new URLSearchParams();
         if (to) q.set('to', to);
         if (from) q.set('from', from);
-        q.set('gate', 'frog');
+        q.set('gate', mode);
         built.hash = '#/checkpoint?' + q.toString();
       } else {
         built = new URL('../invite.html', location.href);
@@ -774,7 +775,7 @@
     document.body.appendChild(el);
   }
 
-  function renderFrogInvite(params, accepted) {
+  function renderCheckpointInvite(params, accepted) {
     cleanupView();
     var oldGold = document.getElementById('frogGold');
     if (oldGold && oldGold.parentNode) oldGold.parentNode.removeChild(oldGold);
@@ -793,19 +794,44 @@
       '<div class="result-card panel gate-invite">' + petAvatar() +
       '<div class="kicker">Blinker Checkpoint</div>' +
       '<h1>' + esc(to) + ', you are invited.</h1>' +
-      '<p class="lead" style="margin:8px auto 0"><b>' + esc(from) + '</b> invites you to a private Blinker Checkpoint. One guest. No plus ones, no excuses. You finished Catnap and unlocked this invitation.</p>' +
+      '<p class="lead" style="margin:8px auto 0"><b>' + esc(from) + '</b> invites you to a private Blinker Checkpoint. One guest. No plus ones, no excuses. You ' + (params.gate === 'pixels' ? 'solved Pixel Post' : 'finished Catnap') + ' and unlocked this invitation.</p>' +
       '<div class="result-actions"><button type="button" class="btn primary" id="frogAccept">Accept invitation</button><a class="btn alt" href="#/home">Open Blinker Hub</a></div>' +
       '<p class="result-sub">This invitation stays open in this browser for this link.</p></div>';
     $('#frogAccept').addEventListener('click', function () {
       writeFlag(gateKey(params, ':accepted'));
-      renderFrogInvite(params, true);
+      renderCheckpointInvite(params, true);
       toast('Invitation accepted.');
     });
   }
 
-  function renderFrogGate(params) {
-    if (readFlag(gateKey(params, ':accepted'))) { renderFrogInvite(params, true); return; }
-    if (readFlag(gateKey(params, ':open'))) { renderFrogInvite(params, false); return; }
+  function renderPixelGate(params) {
+    var token = view.token;
+    appEl.innerHTML = '<section class="panel pixel-gate" aria-label="Pixel Post checkpoint">' +
+      '<div class="kicker">Blinker Checkpoint · Locked</div>' +
+      '<h1>Pixel Post</h1><p class="pixel-to">For <b>' + esc(params.to || 'Friend') +
+      '</b> from <b>' + esc(params.from || 'a friend') + '</b></p>' +
+      '<div id="pixelGame">Loading pictures...</div>' +
+      '<p class="pixel-credit">League of Legends champions and artwork belong to Riot Games. Fan made, not affiliated.</p></section>';
+    var host = $('#pixelGame');
+    import('./pixels/gate.js').then(function (gate) {
+      if (token !== view.token) return;
+      var stop = gate.mountPixelGate(host, function () {
+        if (token !== view.token) return;
+        writeFlag(gateKey(params, ':open'));
+        renderCheckpointInvite(params, false);
+        window.scrollTo(0, 0);
+        appEl.focus({ preventScroll: true });
+      });
+      view.cleanups.push(stop);
+    }).catch(function () {
+      host.textContent = 'Could not load Pixel Post. Refresh to try again.';
+    });
+  }
+
+  function renderCheckpointGate(params) {
+    if (readFlag(gateKey(params, ':accepted'))) { renderCheckpointInvite(params, true); return; }
+    if (readFlag(gateKey(params, ':open'))) { renderCheckpointInvite(params, false); return; }
+    if (params.gate === 'pixels') { renderPixelGate(params); return; }
     var to = params.to || 'Friend', from = params.from || 'a friend';
     var viewToken = view.token;
     appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
@@ -845,7 +871,7 @@
     function showInvite() {
       if (viewToken !== view.token) return;
       stop();
-      renderFrogInvite(params, false);
+      renderCheckpointInvite(params, false);
     }
     function onMessage(e) {
       if (done || !frame || e.source !== frame.contentWindow) return;

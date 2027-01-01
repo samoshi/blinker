@@ -1,0 +1,44 @@
+.pixel-gate{max-width:436px;margin:0 auto;text-align:center;padding:16px;--peach:var(--gd);--mint:#88efcf}
+.pixel-gate h1{font-size:38px}
+.pixel-gate .kicker{margin-bottom:3px}
+.pixel-to{font-size:14px;color:var(--muted);margin:5px 0 8px;overflow-wrap:anywhere}
+.pixel-to b{color:var(--ink)}
+.pixel-credit{font-size:10px;line-height:1.35;color:var(--muted);text-wrap:balance}
+#pixelGame header,#pixelGame #question,#pixelGame .entry{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pixelGame header{font-size:12px;color:var(--muted)}
+#pixelGame #progress{color:var(--gd);font-weight:bold}
+#pixelGame #clue:not(.clear){image-rendering:pixelated}
+#pixelGame #resolution{font:bold 12px monospace}
+#pixelGame input{min-width:0;flex:1;background:#0e122c;color:white;border:1px solid #68628b;border-radius:12px;height:46px;padding:0 10px;font-family:inherit;font-size:16px}
+#pixelGame input::placeholder{font-size:14px;color:#b9b8d2}
+#pixelGame button{cursor:pointer;color:var(--ink);border:0;font-family:inherit}
+#pixelGame .primary{color:#090c1d}
+#pixelGame #choices button{border:1px solid #615a8a;padding:8px 4px}
+#pixelGame button:disabled{opacity:.42;cursor:default;text-decoration:line-through}
+#pixelGame.locked :is(#form,#choices,#hint){opacity:.5;pointer-events:none}
+#pixelGame.locked #feedback{color:var(--mint)}
+#pixelGame #steps{display:flex;gap:6px;margin:6px 0 10px}
+#pixelGame #steps i{flex:1;height:5px;border-radius:3px;background:#504a72}
+#pixelGame #steps .now{background:var(--peach)}
+#pixelGame #steps .done{background:var(--mint)}
+#pixelGame #picture{position:relative;border-radius:12px;overflow:hidden;box-shadow:0 0 0 3px #0c1026,0 0 0 4px #494568}
+#pixelGame #clue{width:100%;display:block}
+#pixelGame #clue.clear{image-rendering:auto}
+#pixelGame #resolution{position:absolute;top:10px;right:10px;padding:3px 8px;letter-spacing:0;border-radius:5px;background:#101325d9;color:#fff4da}
+#pixelGame #answer{position:absolute;bottom:0;left:0;right:0;font-size:32px;font-weight:bold;text-shadow:0 2px 3px #12112d;background:linear-gradient(transparent,#0b0e2beb);padding:26px 0 12px}
+#pixelGame .solved canvas{animation:pixelPop .46s}
+@keyframes pixelPop{40%{transform:scale(1.09);filter:brightness(1.4)}}
+#pixelGame #question{margin:6px 0 4px}
+#pixelGame #question h2{font-size:22px}
+#pixelGame #hint{color:var(--peach);background:none;min-height:42px;padding:0 3px 0 12px;font-size:14px}
+#pixelGame #form{position:relative}
+#pixelGame #matches{position:absolute;top:calc(100% + 6px);width:100%;display:grid;background:#10152f;border-radius:10px;z-index:2;box-shadow:0 6px 22px #080519aa;border:1px solid #77729d;overflow:hidden}
+#pixelGame #matches button{text-align:left;background:none;padding:9px 14px;min-height:42px}
+#pixelGame #matches button:hover,#pixelGame #matches [aria-selected=true]{background:#373356}
+#pixelGame .divider{display:flex;align-items:center;gap:12px;justify-content:center;color:#bbb7d7;margin:10px 0;letter-spacing:.08em;font-size:11px}
+#pixelGame .divider:before,.divider:after{content:"";height:1px;flex:1;background:#454465}
+#pixelGame #choices{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#pixelGame #feedback{color:var(--muted);font-size:12px;line-height:1.35;min-height:1.45em;margin:8px 0 4px;display:grid;place-items:center;text-wrap:balance}
+#pixelGame .bit{position:absolute;top:52%;left:50%;width:6px;height:7px;pointer-events:none;animation:pixelCheer 1.15s ease-out forwards;opacity:0}
+@keyframes pixelCheer{0%{opacity:0}30%{opacity:1;transform:translate(calc(var(--dx)*.75),var(--dy)) rotate(120deg)}100%{opacity:0;transform:translate(var(--dx),90px) rotate(330deg)}}
+@media(max-width:440px){.pixel-gate{padding:13px}.pixel-gate h1{font-size:34px}}
