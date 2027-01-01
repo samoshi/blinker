@@ -698,7 +698,7 @@
   function checkpointGateParams() {
     var q = checkpointQuery();
     var gate = String(q.get('gate') || '').toLowerCase();
-    if (gate !== 'frog' && gate !== 'pixels') return null;
+    if (gate !== 'frog' && gate !== 'pixels' && gate !== 'slots') return null;
     return { gate: gate, to: C.cleanName(q.get('to')), from: C.cleanName(q.get('from')) };
   }
   function gateKey(params, slot) {
@@ -715,11 +715,11 @@
     var gp = checkpointGateParams();
     if (gp) { renderCheckpointGate(gp); return; }
     appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
-      '<div class="page-head"><div class="kicker">Checkpoint</div><h1>Make an invitation</h1><p>Choose an open link, Egg Blinker, Frog &amp; Palette or Pixel Post. Links without a gate still open straight to the old invitation. Old links keep working.</p></div>' +
+      '<div class="page-head"><div class="kicker">Checkpoint</div><h1>Make an invitation</h1><p>Choose an open link, Egg Blinker, Frog &amp; Palette, Pixel Post or Slot Machine. Links without a gate still open straight to the old invitation. Old links keep working.</p></div>' +
       '<form class="panel form" id="cpForm" novalidate>' +
         '<div class="two"><div class="field"><label for="cpTo">Guest name</label><input id="cpTo" maxlength="24" autocomplete="off" placeholder="Ellie"></div>' +
         '<div class="field"><label for="cpFrom">Your name</label><input id="cpFrom" maxlength="24" autocomplete="off" placeholder="Sam" value="' + esc(state.profile.name) + '"></div></div>' +
-        '<div class="field"><label for="cpGate">Gate on the link</label><select id="cpGate"><option value="none">No gate. Opens the invitation</option><option value="egg">Egg Blinker gate</option><option value="frog">Frog &amp; Palette gate (Catnap)</option><option value="pixels">Pixel Post gate (2 pictures)</option></select></div>' +
+        '<div class="field"><label for="cpGate">Gate on the link</label><select id="cpGate"><option value="none">No gate. Opens the invitation</option><option value="egg">Egg Blinker gate</option><option value="frog">Frog &amp; Palette gate (Catnap)</option><option value="pixels">Pixel Post gate (2 pictures)</option><option value="slots">Slot Machine gate (three Blinker eyes)</option></select></div>' +
         '<label class="checkrow" id="cpSkipRow" hidden><input type="checkbox" id="cpSkip"><span>I am the sender and want to skip the gate<small>Adds <code>skip=1</code>. Only works with the Egg Blinker gate.</small></span></label>' +
         '<button type="submit" class="btn primary">Build link</button>' +
         '<div id="cpResult" hidden><div class="link-box"><input id="cpLink" readonly aria-label="Checkpoint link"><div class="btn-row"><button type="button" class="btn alt small" id="cpCopy">Copy link</button><a class="btn ghost small" id="cpOpen" target="_blank" rel="noopener">Open checkpoint</a></div></div><p class="small muted" style="margin-top:9px">Send this link to your guest. It opens the gate or invitation you picked.</p></div>' +
@@ -734,7 +734,7 @@
       e.preventDefault();
       var to = C.cleanName($('#cpTo').value), from = C.cleanName($('#cpFrom').value);
       var mode = gateSel.value, built;
-      if (mode === 'frog' || mode === 'pixels') {
+      if (mode === 'frog' || mode === 'pixels' || mode === 'slots') {
         built = new URL(location.href);
         var q = new URLSearchParams();
         if (to) q.set('to', to);
@@ -828,7 +828,29 @@
     });
   }
 
+  function renderSlotGate(params) {
+    var token = view.token;
+    appEl.innerHTML = '<div id="slotsGate">Loading the reels...</div>';
+    var host = $('#slotsGate');
+    import('./slots/gate.js').then(function (gate) {
+      if (token !== view.token) return;
+      var query = checkpointQuery();
+      var stop = gate.mountSlots(host, {
+        to: params.to || 'Friend', from: params.from || 'a friend',
+        when: C.cleanName(query.get('when'), 80), msg: C.cleanName(query.get('msg'), 180),
+        esc: esc, reduce: reduce,
+        unlocked: readFlag(gateKey(params, ':open')), accepted: readFlag(gateKey(params, ':accepted')),
+        unlock: function () { writeFlag(gateKey(params, ':open')); },
+        accept: function () { writeFlag(gateKey(params, ':accepted')); }
+      });
+      view.cleanups.push(stop);
+    }).catch(function () {
+      host.textContent = 'Could not load the slot machine. Refresh to try again.';
+    });
+  }
+
   function renderCheckpointGate(params) {
+    if (params.gate === 'slots') { renderSlotGate(params); return; }
     if (readFlag(gateKey(params, ':accepted'))) { renderCheckpointInvite(params, true); return; }
     if (readFlag(gateKey(params, ':open'))) { renderCheckpointInvite(params, false); return; }
     if (params.gate === 'pixels') { renderPixelGate(params); return; }
