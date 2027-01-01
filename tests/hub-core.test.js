@@ -357,6 +357,10 @@ test('routes parse static hash paths', () => {
   assert.deepEqual(C.parseRoute('#/checkpoint'), { name: 'checkpoint' });
   assert.deepEqual(C.parseRoute('#/upgrades'), { name: 'upgrades' });
   assert.deepEqual(C.parseRoute('#/you'), { name: 'you' });
+  assert.deepEqual(C.parseRoute('#/login'), { name: 'login' });
+  assert.deepEqual(C.parseRoute('#/friends'), { name: 'friends' });
+  assert.deepEqual(C.parseRoute('#/u/sam'), { name: 'user', param: 'sam' });
+  assert.equal(C.parseRoute('#/u/').name, 'home');
   assert.equal(C.parseRoute('#/unknown').name, 'home');
   assert.equal(C.parseRoute('#/unknown').unknown, true);
 });

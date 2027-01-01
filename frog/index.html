@@ -75,6 +75,8 @@ h2{font-size:clamp(22px,2.2vw,28px);line-height:1.2}
 .card h2{color:var(--gold);font-size:clamp(25px,4vw,34px)}
 .card p{color:#d1d9ee;font-size:15px}
 .primary{background:linear-gradient(#ffe69e,#ffc463);color:#472c28;border:2px solid #ffdc92;box-shadow:0 4px 0 #a55f42,0 6px 0 #080f24,inset 0 2px #fff4bc;font-weight:800;font-size:18px;min-height:48px}
+.coop-notice{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:8;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;max-width:calc(100vw - 16px);padding:9px 12px;border-radius:14px;background:#0b152bf2;border:1px solid #b99061;box-shadow:0 8px 24px #0008;font-size:13px;color:var(--ink);text-align:center}
+.coop-notice button{font-size:13px;padding:7px 12px;min-height:36px;background:#243156;white-space:nowrap}
 @media(max-width:820px) and (orientation:portrait),(max-aspect-ratio:1/1){
 main{width:100vw;height:100dvh;min-height:0;gap:6px;padding:4px 3px}
 .people{gap:6px}.who{padding:4px 7px;font-size:11px;min-height:30px;border-radius:8px;gap:5px}.who b{font-size:10px}.who.shared{margin-left:0}
@@ -99,6 +101,14 @@ h1{font-size:clamp(17px,5vw,23px)}.goal{font-size:12px}
 main{height:100dvh;min-height:0}
 .painting{padding:10px 12px}
 }
+body[data-frog-theme="sunset"]{background:radial-gradient(ellipse at 42% 28%,#3a2230 0,#1c1424 52%,#0d0914 93%)}
+body[data-frog-theme="sunset"] .panel{background:linear-gradient(145deg,#35283a,#211826);border-color:#8a6479}
+body[data-frog-theme="sunset"] .water{background:#2a1830;border-color:#8a6479}
+body[data-frog-theme="sunset"] #pond{filter:saturate(1.05) hue-rotate(-12deg)}
+body[data-frog-theme="mint"]{background:radial-gradient(ellipse at 42% 28%,#153a35 0,#0c2626 52%,#061414 93%)}
+body[data-frog-theme="mint"] .panel{background:linear-gradient(145deg,#173b3a,#0e2a2b);border-color:#4f8a86}
+body[data-frog-theme="mint"] .water{background:#08252b;border-color:#4f8a86}
+body[data-frog-theme="mint"] #pond{filter:saturate(1.05) hue-rotate(18deg)}
 </style>
 </head>
 <body>
@@ -128,6 +138,15 @@ main{height:100dvh;min-height:0}
 </div>
 <div class="foot"><p id="hint">Catch a glowing firefly, then swim to the palette.</p><button id="friend" type="button">Add a friend here</button></div>
 </main>
+<div id="coopNotice" class="coop-notice" role="status" hidden><span id="coopNoticeText"></span><button id="coopSolo" type="button">Play solo</button></div>
+<div id="coopError" class="over" hidden>
+<section class="card panel" role="alertdialog" aria-modal="true" aria-labelledby="coopErrTitle">
+<div class="eyebrow">Frog &amp; Palette co-op</div>
+<h2 id="coopErrTitle">Can&#39;t join that room</h2>
+<p id="coopErrText"></p>
+<button id="coopErrSolo" class="primary" type="button">Play solo</button>
+</section>
+</div>
 <div id="over" class="over" hidden>
 <section class="card panel" role="dialog" aria-modal="true" aria-labelledby="overTitle">
 <div class="eyebrow">Catnap complete</div>
@@ -156,6 +175,10 @@ const frogs=[
  {i:1,x:247,y:112,target:{x:247,y:112},trails:[],velocity:0}
 ];
 const keys=new Set();
+// Live co-op over the local server WebSocket. Solo play does not use this block.
+const frogTheme = String(new URLSearchParams(location.search).get('theme') || '').toLowerCase();
+if (frogTheme === 'sunset' || frogTheme === 'mint') document.body.setAttribute('data-frog-theme', frogTheme);
+const coop={active:false,code:'',name:'',handle:'',pid:'',seat:null,ws:null,connected:false,players:[],retry:0,retryTimer:0,closing:false,lastSend:0,pending:false,ready:false};
 // Personal layer: each local frog keeps its own stars and its own starter Glowbug pet.
 // Shared layer: the Catnap painting, the basket, the colors and the finish card.
 const people=[{stars:0},{stars:0}],GLOW_EVERY=6,GLOW_PET='Glowbug',FINISH_BONUS=4;
@@ -392,7 +415,7 @@ function progressMsg(){
  return pct
 }
 function markStarted(){
- if(started||mode==='done')return;
+ if(coop.active||started||mode==='done')return;
  started=true;runStart=performance.now();emit('started',{players:two?2:1})
 }
 function burst(x,y,c,n){
@@ -538,8 +561,217 @@ function reset(keepPeople=false){
  emit('reset',{});
  progressMsg()
 }
+function coopParams(){
+ const q=new URLSearchParams(location.search);
+ const room=String(q.get('room')||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(room.length!==4)return null;
+ let name=String(q.get('name')||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,24);
+ try{
+  if(name)localStorage.setItem('blinker-frog-name',name);
+  else name=localStorage.getItem('blinker-frog-name')||'';
+ }catch(e){}
+ const handle=String(q.get('handle')||'').trim().replace(/^@+/,'').toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,20);
+ return {room:room,name:name||'Player',handle:handle};
+}
+function coopStart(){
+ const p=coopParams();if(!p)return;
+ coop.active=true;coop.code=p.room;coop.name=p.name;coop.handle=p.handle;
+ try{
+  const key='blinker-frog-pid:'+coop.code;
+  let saved=sessionStorage.getItem(key);
+  if(!saved){saved='p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);sessionStorage.setItem(key,saved)}
+  coop.pid=saved;
+ }catch(e){coop.pid='p'+Math.random().toString(36).slice(2,12)}
+ two=true;
+ coopConnect();
+}
+function coopConnect(){
+ if(!coop.active||coop.closing)return;
+ const proto=location.protocol==='https:'?'wss:':'ws:';
+ const q=new URLSearchParams({room:coop.code,pid:coop.pid,name:coop.name});
+ if(coop.handle)q.set('handle',coop.handle);
+ let ws;
+ try{ws=new WebSocket(proto+'//'+location.host+'/ws/frog?'+q.toString())}catch(e){coopShowError('Could not open the co-op connection.');return}
+ coop.ws=ws;
+ ws.onopen=function(){if(coop.ws!==ws)return;coop.connected=true;coop.retry=0};
+ ws.onmessage=function(e){
+  if(coop.ws!==ws)return;
+  let m;try{m=JSON.parse(e.data)}catch(err){return}
+  if(!m||typeof m!=='object')return;
+  coopOnMessage(m);
+ };
+ ws.onclose=function(ev){
+  if(coop.ws!==ws)return;
+  coop.connected=false;coop.ws=null;
+  if(coop.closing)return;
+  if(ev.code===4004||ev.code===4002){coopShowError(ev.reason||(ev.code===4002?'That room is full. Two frogs are already here.':'That room code was not found.'));return}
+  if(ev.code===1000)return;
+  if(coop.retry<8){
+   coop.retry++;
+   $('coopNoticeText').textContent='Connection lost. Trying to get back into room '+coop.code+'...';
+   $('coopSolo').hidden=false;
+   $('coopNotice').hidden=false;
+   clearTimeout(coop.retryTimer);
+   coop.retryTimer=setTimeout(coopConnect,1200);
+  }else coopShowError('The co-op connection dropped. You can play solo instead.');
+ };
+ ws.onerror=function(){};
+}
+function coopShowError(text){
+ coop.closing=true;try{if(coop.ws)coop.ws.close()}catch(e){}
+ $('coopNotice').hidden=true;
+ $('coopErrText').textContent=text||'Could not join that room.';
+ $('coopError').hidden=false;
+ try{$('coopErrSolo').focus({preventScroll:true})}catch(e){}
+}
+function coopToSolo(){coop.closing=true;try{if(coop.ws)coop.ws.close()}catch(e){}location.href=location.pathname}
+function setFilledCount(n){
+ n=Math.max(0,Math.min(GOAL,Number(n)||0));
+ filled=[];for(let i=0;i<n;i++)filled.push(i);
+ drawPainting();hud();progressMsg();
+}
+function coopPlayersConnected(){return coop.players.filter(p=>p&&p.connected).length}
+function coopOnMessage(m){
+ if(m.type==='state'){coopApplyState(m);return}
+ if(m.type==='joined'){
+  if(m.seat!==coop.seat){
+   $('coopNoticeText').textContent=(m.name||'Your friend')+' joined the room.';
+   $('coopSolo').hidden=true;
+   $('coopNotice').hidden=false;
+   clearTimeout(coop.joinedTimer);
+   coop.joinedTimer=setTimeout(function(){if($('coopNoticeText').textContent.indexOf('joined the room')>=0)$('coopNotice').hidden=true},2200);
+  }
+  return;
+ }
+ if(m.type==='started'){started=true;hud();return}
+ if(m.type==='drop'){
+  const seat=m.seat===1?1:0;
+  people[seat].stars+=1;
+  burst(Number(m.x)||0,Number(m.y)||0,pal[Number(m.c)%pal.length]||'#fff3ae',12);
+  beep([523,587,659,784,880,988,1047,1175][step++%8],.3,.045);
+  setFilledCount(m.drops);
+  return;
+ }
+ if(m.type==='finish'){coopFinish(m);return}
+ if(m.type==='reset'){coopResetView();return}
+ if(m.type==='left'){
+  if(m.seat===coop.seat)return;
+  if(m.connectedCount<2&&mode!=='done'){
+   $('coopNoticeText').textContent=(m.name||'Your friend')+' left the room. You can wait or play solo.';
+   $('coopSolo').hidden=false;
+   $('coopNotice').hidden=false;
+  }
+  return;
+ }
+}
+function coopApplyState(m){
+ if(typeof m.you==='number'){coop.seat=m.you;active=coop.seat}
+ coop.players=Array.isArray(m.players)?m.players:[];
+ two=true;
+ const me=coop.players.find(p=>p.seat===coop.seat);
+ if(me){
+  const f=frogs[coop.seat===1?1:0];
+  if(!coop.ready||(f.i===coop.seat&&Math.hypot(f.x-me.x,f.y-me.y)>36)){
+   f.x=me.x;f.y=me.y;f.target={x:me.x,y:me.y};f.trails=[];
+   coop.ready=true;
+  }
+ }
+ const old=new Map(flies.map(f=>[f.id,f]));
+ flies=(Array.isArray(m.flies)?m.flies:[]).map(function(sf){
+  const prev=old.get(sf.id);
+  return {id:sf.id,ax:sf.x,ay:sf.y,x:sf.x,y:sf.y,c:((Number(sf.c)||0)%pal.length),phase:prev?prev.phase:Math.random()*TAU};
+ });
+ if(typeof m.drops==='number'&&m.drops!==filled.length)setFilledCount(m.drops);
+ if(m.finished){if(!finishedOnce)coopFinish({timeMs:m.timeMs,drops:m.drops,total:m.total,players:coopPlayersConnected()})}
+ else{started=!!m.started;hud()}
+}
+function coopResetView(){
+ mode='play';started=false;runStart=0;time=0;elapsed=0;lastSpawn=0;drag=false;finishedOnce=false;keys.clear();
+ people[0].stars=0;people[1].stars=0;glowNext=[GLOW_EVERY,GLOW_EVERY];
+ bag=[];flies=[];particles=[];toss=[];routes=[];ripple=[];
+ for(const f of frogs){f.trails=[];f.velocity=0;f.x=f.i?247:73;f.y=112;f.target={x:f.x,y:f.y}}
+ coop.ready=false;
+ overlay.clearRect(0,0,fx.width,fx.height);
+ $('over').hidden=true;$('coopNotice').hidden=true;$('coopError').hidden=true;
+ filled=[];drawPainting();hud();progressMsg();
+}
+function coopFinish(m){
+ mode='done';keys.clear();
+ if(filled.length!==GOAL)setFilledCount(GOAL);
+ const timeMs=Math.max(0,Math.round(Number(m.timeMs)||0));
+ for(const i of [0,1])people[i].stars+=FINISH_BONUS;
+ $('overText').textContent='You painted Catnap in '+Math.max(1,Math.round(timeMs/1000))+' seconds with two frogs.';
+ $('over').hidden=false;
+ try{$('again').focus({preventScroll:true})}catch(e){}
+ $('coopNotice').hidden=true;
+ hud();
+ if(!finishedOnce){
+  finishedOnce=true;
+  emit('finished',{value:{completed:true,painting:PAINTING,drops:GOAL,total:GOAL,percent:100,timeMs,players:2}});
+ }
+}
+function coopSend(obj){if(coop.ws&&coop.ws.readyState===1){try{coop.ws.send(JSON.stringify(obj))}catch(e){}}}
+function coopSendMove(force){
+ if(!coop.active||!coop.connected||coop.seat==null)return;
+ const now=performance.now();
+ if(!force&&now-coop.lastSend<33){
+  if(!coop.pending){coop.pending=true;setTimeout(function(){coop.pending=false;coopSendMove(true)},36)}
+  return;
+ }
+ coop.lastSend=now;
+ const f=frogs[coop.seat===1?1:0];
+ if(f)coopSend({type:'move',x:Math.round(f.target.x*10)/10,y:Math.round(f.target.y*10)/10});
+}
+function coopOwnKeys(f,dt){
+ let dx=+(keys.has('d')||keys.has('arrowright'))-+(keys.has('a')||keys.has('arrowleft'));
+ let dy=+(keys.has('s')||keys.has('arrowdown'))-+(keys.has('w')||keys.has('arrowup'));
+ dx=Math.sign(dx);dy=Math.sign(dy);
+ if(!dx&&!dy)return false;
+ const scale=SPEED*dt/(Math.hypot(dx,dy)||1);
+ f.target.x=clip(f.x+dx*scale,EDGE_X,W-EDGE_X);
+ f.target.y=clip(f.y+dy*scale,shore+4,H-12);
+ return true;
+}
+function coopUpdate(dt){
+ time+=dt;elapsed+=dt;
+ if(mode==='play'&&coop.seat!=null){
+  const own=frogs[coop.seat===1?1:0];
+  if(coopOwnKeys(own,dt))coopSendMove(false);
+  for(const f of frogs){
+   const p=coop.players.find(q=>q.seat===f.i);
+   if(!p)continue;
+   if(f.i===coop.seat){
+    const d=dist(f,f.target),delta=Math.min(d,dt*SPEED);
+    f.velocity=delta/Math.max(.001,dt);
+    if(d>.001){f.x+=(f.target.x-f.x)*delta/d;f.y+=(f.target.y-f.y)*delta/d}
+   }else{
+    const k=Math.min(1,dt*14),ox=p.x-f.x,oy=p.y-f.y;
+    f.velocity=Math.hypot(ox,oy)/Math.max(.001,dt);
+    f.x+=ox*k;f.y+=oy*k;
+   }
+   if(f.velocity>4&&!reduce&&(!ripple.length||ripple.at(-1).t>.16))ripple.push({x:f.x,y:f.y,t:0});
+   f.trails.unshift({x:f.x,y:f.y});if(f.trails.length>26)f.trails.pop();
+  }
+  for(const f of flies){f.x=f.ax+(reduce?0:Math.sin(time*.86+f.phase)*9);f.y=f.ay+(reduce?0:Math.cos(time*1.13+f.phase)*6)}
+  tag(frogs[0]);tag(frogs[1]);
+ }
+ for(const r of ripple)r.t+=dt*1.6;ripple=ripple.filter(r=>r.t<1);
+ for(const p of particles){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=38*dt}
+ particles=particles.filter(p=>p.t<.62);
+ for(const f of frogs)if(mode!=='play')f.velocity=0;
+}
 function tag(f){
  const el=$(f.i?'tag1':'tag0');
+ if(coop.active){
+  const p=coop.players.find(q=>q.seat===f.i);
+  if(!p){el.hidden=true;return}
+  el.hidden=false;el.textContent=(p.name||'Player '+(f.i+1))+(p.handle?' @'+p.handle:'');
+  el.style.left='clamp(35px,'+100*f.x/W+'%,100% - 35px)';
+  el.style.top=(100*(f.y-13)/H)+'%';
+  el.style.color=f.i?'#ffaba0':'#8effc9';
+  el.style.opacity=p.connected?1:.45;
+  return
+ }
  if(!two){el.hidden=true;return}
  el.hidden=false;el.textContent='Player '+(f.i+1);
  el.style.left='clamp(35px,'+100*f.x/W+'%,100% - 35px)';
@@ -562,10 +794,16 @@ function hud(){
   slots.append(el)
  }
  $('padlabel').textContent=bag.length?'Paint here':'Palette';
- $('hint').textContent=mode==='done'?'Catnap is complete.':bag.length?'Fill the basket or swim to the palette.':
-  started?'Catch fireflies. Each one adds a drop.':'Catch a glowing firefly, then swim to the palette.';
- $('friend').textContent=two?'Play with one frog':'Add a friend here';
- $('friend').disabled=mode!=='play';
+ if(coop.active){
+  $('hint').textContent=mode==='done'?'Catnap is complete.':!started?'Move your frog to start. Both frogs count toward the same 16 drops.':'Catch fireflies together. Both frogs count toward the same 16 drops.';
+  $('friend').textContent='Co-op room '+coop.code;
+  $('friend').disabled=true;
+ } else {
+  $('hint').textContent=mode==='done'?'Catnap is complete.':bag.length?'Fill the basket or swim to the palette.':
+   started?'Catch fireflies. Each one adds a drop.':'Catch a glowing firefly, then swim to the palette.';
+  $('friend').textContent=two?'Play with one frog':'Add a friend here';
+  $('friend').disabled=mode!=='play';
+ }
  renderPeople();
  tag(frogs[0]);tag(frogs[1])
 }
@@ -574,14 +812,17 @@ function renderPeople(){
  const box=$('people'),cards=[];
  for(const i of [0,1]){
   const el=document.createElement('div');
-  el.className='who p'+i+(i===1&&!two?' off':'');
-  const nm=document.createElement('b');nm.textContent='Player '+(i+1);
+  const cp=coop.active?coop.players.find(q=>q.seat===i):null;
+  el.className='who p'+i+((i===1&&!two)||(coop.active&&(!cp||!cp.connected))?' off':'');
+  const nm=document.createElement('b');
+  nm.textContent=cp?(cp.name||'Player '+(i+1))+(cp.handle?' @'+cp.handle:''):(coop.active?(i===coop.seat?'You':'Waiting for friend'):'Player '+(i+1));
   const st=document.createElement('span');st.className='whoStars';
   st.textContent='★ '+people[i].stars+' '+(people[i].stars===1?'star':'stars');
   const pe=document.createElement('span');pe.className='whoPet';
   const dot=document.createElement('i');dot.className='dot';pe.append(dot,GLOW_PET);
   el.append(nm,st,pe);
   if(i===1&&!two){const off=document.createElement('span');off.textContent='not in this run';el.append(off)}
+  if(coop.active&&i===1&&cp&&!cp.connected){const off=document.createElement('span');off.textContent='left';el.append(off)}
   cards.push(el)
  }
  const sh=document.createElement('div');sh.className='who shared';
@@ -600,6 +841,12 @@ function petDrop(seat){
  else rebalance()
 }
 function resize(){
+ if(coop.active){
+  if(W===320&&H===204&&back)return;
+  W=pond.width=320;H=pond.height=204;shore=54;pad={x:160,y:169};
+  for(const f of flies){f.ax=clip(f.ax,22,298);f.x=f.ax}
+  scenery();return;
+ }
  let width=pond.clientWidth||320,height=pond.clientHeight||204;
  let w=Math.max(140,Math.round(width/height*204)),h=204;
  if(w===W&&h===H&&back)return;
@@ -660,6 +907,7 @@ function drawPond(){
  ctx.globalAlpha=1;
  for(const f of frogs){
   if(f.i===1&&!two)continue;
+  if(coop.active&&f.i===1&&!coop.players.some(p=>p.seat===1))continue;
   const bobbing=reduce?0:Math.round(Math.sin(time*(f.velocity>4?15:3)+f.i*1.2));
   oval(f.x,f.y+8,15,4,'#071f35aa');
   box(f.x-13,f.y+8,5,1,'#a9eeea');box(f.x+9,f.y+9,4,1,'#a9eeea');
@@ -697,6 +945,7 @@ function moveKeys(f,dt){
  f.target.y=clip(f.y+dy*scale,shore+4,H-12)
 }
 function update(dt){
+ if(coop.active){coopUpdate(dt);return}
  time+=dt;elapsed+=dt;
  if(mode==='play'){
   for(const f of frogs){
@@ -760,8 +1009,15 @@ function pondPoint(e){
 }
 pond.addEventListener('pointerdown',e=>{
  if(mode!=='play')return;
- unlock();markStarted();drag=true;
+ unlock();drag=true;
  try{pond.setPointerCapture(e.pointerId)}catch{}
+ if(coop.active){
+  if(coop.seat==null){e.preventDefault();return}
+  const p=pondPoint(e),f=frogs[coop.seat===1?1:0];
+  f.target={x:p.x,y:p.y};coopSendMove(true);
+  e.preventDefault();return;
+ }
+ markStarted();
  const p=pondPoint(e);
  if(two){
   const near=frogs.find(f=>dist(f,p)<26);
@@ -773,6 +1029,12 @@ pond.addEventListener('pointerdown',e=>{
 });
 pond.addEventListener('pointermove',e=>{
  if(mode!=='play'||(!drag&&e.pointerType!=='mouse'))return;
+ if(coop.active){
+  if(coop.seat==null||!drag)return;
+  const f=frogs[coop.seat===1?1:0],p=pondPoint(e);
+  f.target={x:p.x,y:p.y};coopSendMove(false);
+  return;
+ }
  const f=frogs[active===1&&two?1:0],p=pondPoint(e);
  f.target={x:p.x,y:p.y}
 });
@@ -788,18 +1050,23 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();drag=false});
 $('friend').onclick=()=>{
- if(mode!=='play')return;
+ if(coop.active||mode!=='play')return;
  two=!two;active=0;
  const f=frogs[1];
  if(two){f.x=247;f.y=112;f.target={x:f.x,y:f.y};f.trails=[];f.velocity=0;glowNext[1]=time+GLOW_EVERY}
  else f.target={x:f.x,y:f.y};
  keys.clear();hud()
 };
-$('again').onclick=()=>reset(true);
+$('again').onclick=()=>{
+ if(coop.active){coopSend({type:'restart'});return}
+ reset(true)
+};
+$('coopSolo').onclick=coopToSolo;
+$('coopErrSolo').onclick=coopToSolo;
 window.addEventListener('message',e=>{
  if(window.parent===window||e.source!==window.parent)return;
  const d=e.data;
- if((d&&typeof d==='object'&&d.type==='reset')||d==='reset')reset()
+ if((d&&typeof d==='object'&&d.type==='reset')||d==='reset'){if(!coop.active)reset()}
 });
 window.addEventListener('resize',adjust);
 let last=performance.now();
@@ -811,8 +1078,9 @@ function frame(now){
 if(window.ResizeObserver)new ResizeObserver(()=>{if(pieces.length)adjust()}).observe(pond);
 compose();
 fx.width=innerWidth;fx.height=innerHeight;
+coopStart();
 resize();
-while(flies.length<LIGHTS)spawn();
+if(!coop.active)while(flies.length<LIGHTS)spawn();
 hud();
 emit('ready',{painting:PAINTING,total:GOAL});
 progressMsg();

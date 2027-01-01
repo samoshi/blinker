@@ -24,6 +24,7 @@
 <header class="topbar">
   <a class="brand" href="#/home" aria-label="Blinker Hub home"><span class="brand-mark" aria-hidden="true">✦</span> Blinker <b>Hub</b></a>
   <div class="top-actions">
+    <a class="account-btn" id="accountBtn" href="#/login" aria-label="Blinker Checkpoint account">Log in</a>
     <a class="token-pill" id="tokenPill" href="#/upgrades" aria-label="Token balance and upgrades">✦ <b>0</b></a>
     <button class="sound-btn" id="soundBtn" type="button" aria-label="Toggle sound" aria-pressed="false">♪</button>
   </div>
@@ -37,12 +38,16 @@
   <a href="#/home" data-nav="home"><i aria-hidden="true">⌂</i><span>Home</span></a>
   <a href="#/arcade" data-nav="arcade"><i aria-hidden="true">◉</i><span>Arcade</span></a>
   <a href="#/challenges" data-nav="challenges"><i aria-hidden="true">⚔</i><span>Challenges</span></a>
+  <a href="#/friends" data-nav="friends"><i aria-hidden="true">♥</i><span>Friends</span></a>
   <a href="#/upgrades" data-nav="upgrades"><i aria-hidden="true">✦</i><span>Upgrades</span></a>
 </nav>
+
+<button class="you-fab" id="youFab" type="button" aria-label="Open profile and inventory" aria-haspopup="dialog"><span class="fab-face" id="fabFace" aria-hidden="true"></span></button>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="hub-core.js"></script>
+<script src="hub-book.js"></script>
 <script src="hub-net.js"></script>
 <script src="hub-games.js"></script>
 <script src="hub-app.js"></script>

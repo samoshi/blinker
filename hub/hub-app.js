@@ -2,11 +2,14 @@
 (function () {
   'use strict';
 
-  var C = window.BlinkerCore, G = window.BlinkerGames, Net = window.BlinkerNet;
+  var C = window.BlinkerCore, G = window.BlinkerGames, Net = window.BlinkerNet, B = window.BlinkerBook;
   var appEl = document.getElementById('app');
   var toastEl = document.getElementById('toast');
   var tokenPill = document.getElementById('tokenPill');
   var soundBtn = document.getElementById('soundBtn');
+  var accountBtn = document.getElementById('accountBtn');
+  var fabEl = document.getElementById('youFab');
+  var fabFace = document.getElementById('fabFace');
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var store = null;
@@ -14,6 +17,11 @@
   var loadInfo = C.loadState(store);
   var state = loadInfo.state;
   var memoryOnly = !loadInfo.persistent;
+  var MIGRATION_KEY = 'blinker-hub-v1:migrated';
+  var auth = { user: null, friends: [], incoming: [], outgoing: [], feed: [], rooms: [], server: false, offline: false, checked: false };
+  var saveBusy = false, saveDirty = false;
+  var guestSaveRaw = null;
+  try { guestSaveRaw = store ? store.getItem(C.STORE_KEY) : null; } catch (e) { guestSaveRaw = null; }
   var view = { route: null, cleanups: [], token: 0 };
   var outSubs = {};
   var posting = {};
@@ -74,15 +82,36 @@
   function petArt(id) {
     return '<svg class="pet-svg" viewBox="0 0 48 48" aria-hidden="true">' + (PET_ART[id] || PET_ART.dot) + '</svg>';
   }
-  function petSlotHtml(slot, cls) {
-    var id = state.pets && state.pets.equipped ? state.pets.equipped[slot] : '';
+  function petSlotHtmlFor(petsData, slot, cls) {
+    var id = petsData && petsData.equipped ? petsData.equipped[slot] : '';
     var pet = id ? C.PET_BY_ID[id] : null;
     if (!pet) return '';
     return '<span class="pet-layer ' + cls + ' r-' + esc(pet.rarity) + '" aria-hidden="true">' + petArt(id) + '</span>';
   }
+  function petSlotHtml(slot, cls) { return petSlotHtmlFor(state.pets, slot, cls); }
+  function myPhoto() { return auth.user && auth.user.avatar ? String(auth.user.avatar) : ''; }
+  function photoHtml(photo, extra) {
+    if (photo && /^data:image\//.test(photo)) return '<img class="avatar-photo ' + (extra || '') + '" src="' + esc(photo) + '" alt="Profile photo">';
+    return eyeSeal(extra);
+  }
+  function petAvatarFor(avatar, extra) {
+    var eq = avatar && avatar.equipped ? avatar.equipped : {};
+    var photo = avatar && avatar.avatar ? String(avatar.avatar) : '';
+    return '<span class="pet-avatar ' + (extra || '') + '">' + photoHtml(photo) + pinFor(eq.pin) +
+      petSlotHtmlFor(avatar && avatar.pets, 'hat', 'pet-hat') + petSlotHtmlFor(avatar && avatar.pets, 'companion', 'pet-companion') + petSlotHtmlFor(avatar && avatar.pets, 'pfp', 'pet-pfp') + '</span>';
+  }
   function petAvatar(extra) {
-    return '<span class="pet-avatar ' + (extra || '') + '">' + eyeSeal() + pinFor(state.equipped.pin) +
-      petSlotHtml('hat', 'pet-hat') + petSlotHtml('companion', 'pet-companion') + petSlotHtml('pfp', 'pet-pfp') + '</span>';
+    return petAvatarFor({ pets: state.pets, equipped: state.equipped, avatar: myPhoto() }, extra);
+  }
+  function feedAvatar(ev) {
+    var photo = ev && ev.avatar ? String(ev.avatar) : '';
+    return '<span class="feed-avatar" aria-hidden="true">' + photoHtml(photo, 'mini') + '</span>';
+  }
+  function displayName() {
+    return auth.user ? auth.user.name : (state.profile.name || 'Set your name');
+  }
+  function loginNote() {
+    return 'Login needs the local Blinker Checkpoint server. Start it on your PC with node server.mjs in blinker-pages, then open http://127.0.0.1:8793/hub/. Guest play still works here.';
   }
   function petSlotNames(pet) {
     return pet.slots.map(function (s) { return C.PET_SLOT_BY_ID[s] ? C.PET_SLOT_BY_ID[s].name : s; }).join(' + ');
@@ -99,6 +128,7 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 3800);
   }
   function persist() {
+    if (auth.user) { saveAccount(); return true; }
     var ok = C.saveState(store, state);
     if (!ok && !memoryOnly) {
       memoryOnly = true;
@@ -106,15 +136,51 @@
     }
     return ok;
   }
+  function saveAccount() {
+    if (!auth.user || !B) return;
+    if (saveBusy) { saveDirty = true; return; }
+    saveBusy = true; saveDirty = false;
+    B.updateMe({ state: state }).then(function (res) {
+      if (res.ok) {
+        if (res.feed) auth.feed = res.feed;
+        if (res.friends) auth.friends = res.friends;
+        if (res.incoming) auth.incoming = res.incoming;
+        if (res.outgoing) auth.outgoing = res.outgoing;
+      } else if (res.offline) {
+        toast('Could not reach the local Blinker Checkpoint server. This change is not saved on your account yet.');
+      } else {
+        toast(res.error || 'Could not save to your account.');
+      }
+    }).then(function () {
+      saveBusy = false;
+      if (saveDirty && auth.user) saveAccount();
+    });
+  }
   function updateShell() {
     tokenPill.innerHTML = '✦ <b>' + esc(C.formatTokens(state.tokens)) + '</b>';
+    if (accountBtn) {
+      if (auth.user) {
+        accountBtn.textContent = '@' + auth.user.handle;
+        accountBtn.href = '#/you';
+        accountBtn.setAttribute('aria-label', 'Your Blinker Checkpoint profile, @' + auth.user.handle);
+        accountBtn.classList.add('on');
+      } else {
+        accountBtn.textContent = 'Log in';
+        accountBtn.href = '#/login';
+        accountBtn.setAttribute('aria-label', 'Blinker Checkpoint account login');
+        accountBtn.classList.remove('on');
+      }
+    }
     applyLook();
+    syncFab();
     soundBtn.classList.toggle('on', !!state.ui.sound);
     soundBtn.setAttribute('aria-pressed', state.ui.sound ? 'true' : 'false');
     soundBtn.textContent = state.ui.sound ? '♫' : '♪';
   }
   function applyLook() {
     document.body.setAttribute('data-theme', state.equipped.theme);
+    var cosm = state.cosmetics || {};
+    document.body.setAttribute('data-bg', cosm.background || 'night');
     document.body.className = 'look-' + state.equipped.look;
     var themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) {
@@ -204,6 +270,226 @@
     });
   }
 
+  function coopOrigin() { return B && B.coopOrigin ? B.coopOrigin() : location.origin; }
+  function frogFrameUrl(code) {
+    var src = '../frog/';
+    if (code) {
+      var q = 'room=' + encodeURIComponent(code);
+      var nm = auth.user ? auth.user.name : (state.profile.name || '');
+      if (nm) q += '&name=' + encodeURIComponent(nm);
+      if (auth.user && auth.user.handle) q += '&handle=' + encodeURIComponent(auth.user.handle);
+      src += '?' + q;
+    }
+    return src;
+  }
+  function frogCoopUrl(code) {
+    return coopOrigin() + location.pathname + '#/arcade/frog?room=' + encodeURIComponent(code);
+  }
+  function versusUrl(gameId, code) {
+    return coopOrigin() + location.pathname + '#/arcade/' + encodeURIComponent(gameId) + '?room=' + encodeURIComponent(code);
+  }
+  var VERSUS_GAMES = ['egg', 'beat', 'wisp'];
+  var memoryPid = '';
+  function playerPid() {
+    try {
+      var k = 'blinker-hub-pid', v = window.sessionStorage.getItem(k);
+      if (!v) { v = C.randomId(); window.sessionStorage.setItem(k, v); }
+      return v;
+    } catch (e) {
+      if (!memoryPid) memoryPid = C.randomId();
+      return memoryPid;
+    }
+  }
+  function beatPlayOpts(extra) {
+    var out = {
+      keys: state.beatKeys, beatBest: state.beatBest,
+      onKeysChange: function (next) { state.beatKeys = next; persist(); }
+    };
+    if (extra) Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+    return out;
+  }
+  function versusLobbyHtml(prefix, gameId) {
+    var on = !!(B && B.available && B.available());
+    var g = C.GAME_BY_ID[gameId];
+    var songRow = '';
+    if (gameId === 'beat') {
+      songRow = '<div class="vs-songrow"><label class="small muted" for="vsSong-' + esc(prefix) + '">Song for both players</label>' +
+        '<select data-versus-song id="vsSong-' + esc(prefix) + '">' + C.BEAT_SONGS.map(function (s) {
+          return '<option value="' + esc(s.id) + '">' + esc(s.title) + '</option>';
+        }).join('') + '</select></div>';
+    }
+    return '<div class="coop-lobby versus-lobby" data-versus="' + esc(prefix) + '" data-versus-game="' + esc(gameId) + '">' +
+      '<div class="coop-head"><div><div class="kicker">Live versus</div><b>Play a friend live</b></div><span class="coop-sub">Same run, same countdown, one winner.</span></div>' +
+      (on ? '' : '<p class="small muted coop-offline">Live versus needs the local Blinker Checkpoint server. Solo play still works.</p>') +
+      songRow +
+      '<div class="coop-row"><button type="button" class="btn small primary" data-vs-create' + (on ? '' : ' disabled') + '>Create a room</button>' +
+      '<div class="coop-join"><input data-vs-code maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" aria-label="Versus room code"><button type="button" class="btn small alt" data-vs-join' + (on ? '' : ' disabled') + '>Join with code</button></div></div>' +
+      '<p class="coop-msg" data-vs-msg role="status" hidden></p>' +
+      '<div class="coop-result" data-vs-result hidden><span>Room code <b data-vs-shown></b></span><input class="coop-link" data-vs-link readonly aria-label="Versus room link"><div class="btn-row"><button type="button" class="btn small alt" data-vs-copy>Copy link</button><button type="button" class="btn small primary" data-vs-start>Open room</button></div><p class="small muted">Send the link or code to your friend. Both of you play ' + esc(g ? g.name : 'this game') + ' at the same time.</p></div>' +
+      '<div class="coop-hosting" data-vs-hosting hidden></div>' +
+      '</div>';
+  }
+  function bindVersusLobby(scope, handlers) {
+    handlers = handlers || {};
+    $all('[data-versus]', scope).forEach(function (box) {
+      var prefix = box.getAttribute('data-versus'), h = handlers[prefix] || {};
+      var gameId = box.getAttribute('data-versus-game') || 'egg';
+      var on = !!(B && B.available && B.available());
+      var createBtn = $('[data-vs-create]', box), codeInput = $('[data-vs-code]', box), joinBtn = $('[data-vs-join]', box);
+      var msg = $('[data-vs-msg]', box), result = $('[data-vs-result]', box), songSel = $('[data-versus-song]', box);
+      function showMsg(t, good) { if (!t) { msg.hidden = true; msg.textContent = ''; return; } msg.textContent = t; msg.classList.toggle('ok', !!good); msg.hidden = false; }
+      function openRoom(game, code) {
+        if (h.onOpen) h.onOpen(game, code);
+        else navigate('#/arcade/' + encodeURIComponent(game) + '?room=' + encodeURIComponent(code));
+      }
+      createBtn.addEventListener('click', function () {
+        if (!on) return;
+        createBtn.disabled = true; showMsg('Making a room...', true);
+        var nm = auth.user ? auth.user.name : (C.cleanName(state.profile.name) || 'Player');
+        var songId = gameId === 'beat' && songSel ? songSel.value : '';
+        B.createVersusRoom(gameId, songId, nm).then(function (res) {
+          createBtn.disabled = false;
+          if (!res.ok || !res.room) { showMsg(res.error || 'Could not make a room.'); return; }
+          showMsg('');
+          var code = res.room.code, game = res.room.game || gameId, link = versusUrl(game, code);
+          $('[data-vs-shown]', box).textContent = code;
+          $('[data-vs-link]', box).value = link;
+          result.hidden = false;
+          var copyBtn = $('[data-vs-copy]', box);
+          copyBtn.onclick = function () { copyWithButton(copyBtn, link, 'Link copied'); };
+          var startBtn = $('[data-vs-start]', box);
+          startBtn.onclick = function () { openRoom(game, code); };
+        });
+      });
+      joinBtn.addEventListener('click', function () {
+        if (!on) return;
+        var code = String(codeInput.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length !== 4) { showMsg('Enter the 4-character room code.'); return; }
+        joinBtn.disabled = true; showMsg('Checking room ' + code + '...', true);
+        B.versusRoom(code).then(function (res) {
+          joinBtn.disabled = false;
+          if (!res.ok || !res.room) { showMsg(res.error || 'That room code was not found.'); return; }
+          if (res.room.full) { showMsg('That room is full. Two players are already here.'); return; }
+          showMsg(''); openRoom(res.room.game || gameId, code);
+        });
+      });
+      codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); } });
+      codeInput.addEventListener('input', function () { codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); if (msg.classList.contains('ok')) showMsg(''); });
+      if (on && auth.user) {
+        var hostBox = $('[data-vs-hosting]', box);
+        var lastHost = '';
+        var loadHosting = function () {
+          if (!box.isConnected || !hostBox) return;
+          B.versusRooms().then(function (res) {
+            if (!res.ok || !box.isConnected || !hostBox) return;
+            var mine = {}; (auth.friends || []).forEach(function (f) { mine[f.handle] = f; });
+            var rooms = (res.rooms || []).filter(function (r) { return !r.full && r.phase !== 'finished' && mine[r.hostHandle] && (r.game === gameId); });
+            if (!rooms.length) { hostBox.hidden = true; hostBox.innerHTML = ''; lastHost = ''; return; }
+            var html = '<span class="small muted">Friends hosting</span> ' + rooms.map(function (r) {
+              var f = mine[r.hostHandle];
+              return '<button type="button" class="btn small primary" data-vs-host-join="' + esc(r.code) + '" data-vs-host-game="' + esc(r.game) + '">Join ' + esc(f.name) + ' (' + esc(r.code) + ')</button>';
+            }).join(' ');
+            if (html === lastHost) return;
+            lastHost = html; hostBox.hidden = false; hostBox.innerHTML = html;
+            $all('[data-vs-host-join]', hostBox).forEach(function (b) {
+              b.addEventListener('click', function () { openRoom(b.getAttribute('data-vs-host-game') || gameId, b.getAttribute('data-vs-host-join')); });
+            });
+          });
+        };
+        loadHosting();
+        var hostTimer = setInterval(loadHosting, 2000);
+        if (view && view.cleanups) view.cleanups.push(function () { clearInterval(hostTimer); });
+      }
+    });
+  }
+  function coopLobbyHtml(prefix) {
+    var on = !!(B && B.available && B.available());
+    return '<div class="coop-lobby" data-coop="' + esc(prefix) + '">' +
+      '<div class="coop-head"><div><div class="kicker">Live co-op</div><b>Play with a friend</b></div><span class="coop-sub">One room, two devices, the same Catnap run.</span></div>' +
+      (on ? '' : '<p class="small muted coop-offline">Co-op needs the local Blinker Checkpoint server. Solo play still works.</p>') +
+      '<div class="coop-row"><button type="button" class="btn small primary" data-coop-create' + (on ? '' : ' disabled') + '>Create a room</button>' +
+      '<div class="coop-join"><input data-coop-code maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code" aria-label="Room code"><button type="button" class="btn small alt" data-coop-join' + (on ? '' : ' disabled') + '>Join with code</button></div></div>' +
+      '<p class="coop-msg" data-coop-msg role="status" hidden></p>' +
+      '<div class="coop-result" data-coop-result hidden><span>Room code <b data-coop-shown></b></span><input class="coop-link" data-coop-link readonly aria-label="Co-op room link"><div class="btn-row"><button type="button" class="btn small alt" data-coop-copy>Copy link</button><button type="button" class="btn small ghost" data-coop-start>Open game</button></div><p class="small muted">Send the link or code to your friend. Both frogs appear on both screens.</p></div>' +
+      '<div class="coop-hosting" data-coop-hosting hidden></div>' +
+      '</div>';
+  }
+  function bindCoopLobby(scope, handlers) {
+    handlers = handlers || {};
+    $all('[data-coop]', scope).forEach(function (box) {
+      var prefix = box.getAttribute('data-coop'), h = handlers[prefix] || {};
+      var on = !!(B && B.available && B.available());
+      var createBtn = $('[data-coop-create]', box), codeInput = $('[data-coop-code]', box), joinBtn = $('[data-coop-join]', box);
+      var msg = $('[data-coop-msg]', box), result = $('[data-coop-result]', box);
+      function showMsg(t, good) { if (!t) { msg.hidden = true; msg.textContent = ''; return; } msg.textContent = t; msg.classList.toggle('ok', !!good); msg.hidden = false; }
+      function openRoom(code) { if (h.onOpen) h.onOpen(code); else navigate('#/arcade/frog?room=' + encodeURIComponent(code)); }
+      createBtn.addEventListener('click', function () {
+        if (!on) return;
+        createBtn.disabled = true; showMsg('Making a room...', true);
+        var nm = auth.user ? auth.user.name : (C.cleanName(state.profile.name) || 'Player');
+        B.createFrogRoom(nm).then(function (res) {
+          createBtn.disabled = false;
+          if (!res.ok || !res.room) { showMsg(res.error || 'Could not make a room.'); return; }
+          showMsg('');
+          var code = res.room.code, link = frogCoopUrl(code);
+          $('[data-coop-shown]', box).textContent = code;
+          var linkEl = $('[data-coop-link]', box); linkEl.value = link;
+          result.hidden = false;
+          var copyBtn = $('[data-coop-copy]', box);
+          copyBtn.onclick = function () { copyWithButton(copyBtn, link, 'Link copied'); };
+          var startBtn = $('[data-coop-start]', box);
+          startBtn.textContent = h.onOpen ? 'Start co-op gate' : 'Open game';
+          startBtn.onclick = function () { openRoom(code); };
+        });
+      });
+      joinBtn.addEventListener('click', function () {
+        if (!on) return;
+        var code = String(codeInput.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (code.length !== 4) { showMsg('Enter the 4-character room code.'); return; }
+        joinBtn.disabled = true; showMsg('Checking room ' + code + '...', true);
+        B.frogRoom(code).then(function (res) {
+          joinBtn.disabled = false;
+          if (!res.ok || !res.room) { showMsg(res.error || 'That room code was not found.'); return; }
+          if (res.room.full) { showMsg('That room is full. Two frogs are already here.'); return; }
+          showMsg(''); openRoom(code);
+        });
+      });
+      codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); } });
+      codeInput.addEventListener('input', function () { codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); if (msg.classList.contains('ok')) showMsg(''); });
+      if (on && auth.user) {
+        var hostBox = $('[data-coop-hosting]', box);
+        var lastHost = '';
+        var loadHosting = function () {
+          if (!box.isConnected || !hostBox) return;
+          B.frogRooms().then(function (res) {
+            if (!res.ok || !box.isConnected || !hostBox) return;
+            var mine = {}; (auth.friends || []).forEach(function (f) { mine[f.handle] = f; });
+            var rooms = (res.rooms || []).filter(function (r) { return !r.full && mine[r.hostHandle]; });
+            if (!rooms.length) { hostBox.hidden = true; hostBox.innerHTML = ''; lastHost = ''; return; }
+            var html = '<span class="small muted">Friends hosting</span> ' + rooms.map(function (r) {
+              var f = mine[r.hostHandle];
+              return '<button type="button" class="btn small primary" data-coop-host-join="' + esc(r.code) + '">Join ' + esc(f.name) + ' (' + esc(r.code) + ')</button>';
+            }).join(' ');
+            if (html === lastHost) return;
+            lastHost = html;
+            hostBox.hidden = false;
+            hostBox.innerHTML = html;
+            $all('[data-coop-host-join]', hostBox).forEach(function (b) {
+              b.addEventListener('click', function () { openRoom(b.getAttribute('data-coop-host-join')); });
+            });
+          });
+        };
+        loadHosting();
+        var hostTimer = setInterval(loadHosting, 2000);
+        if (view && view.cleanups) view.cleanups.push(function () { clearInterval(hostTimer); });
+      }
+    });
+  }
+  function refreshHostRooms(cb) {
+    if (!B || !B.available || !B.available() || !auth.user) return;
+    B.frogRooms().then(function (res) { if (res.ok) { auth.rooms = res.rooms || []; if (cb) cb(); } });
+  }
+
   function waitingIds() {
     return Object.keys(state.outgoing).filter(function (id) { return state.outgoing[id].status === 'waiting'; });
   }
@@ -267,6 +553,7 @@
 
   function render() {
     cleanupView();
+    if (invOverlay) closeInventoryPanel(true);
     var token = ++view.token;
     var route = C.parseRoute(location.hash);
     view.route = route;
@@ -284,12 +571,15 @@
     else if (route.name === 'challenge') renderIncoming(route, token);
     else if (route.name === 'upgrades') renderUpgrades();
     else if (route.name === 'gacha') renderGacha(token);
-    else if (route.name === 'you') renderYou();
+    else if (route.name === 'you') { renderHome(token); openInventoryPanel(); }
+    else if (route.name === 'login') renderLogin();
+    else if (route.name === 'friends') renderFriends(token);
+    else if (route.name === 'user') renderUser(route, token);
     else renderHome(token);
     syncOutSubscriptions();
   }
   function updateNav(route) {
-    var map = { home: 'home', checkpoint: 'home', arcade: 'arcade', game: 'arcade', challenges: 'challenges', compose: 'challenges', challenge: 'challenges', upgrades: 'upgrades', gacha: 'upgrades' };
+    var map = { home: 'home', checkpoint: 'home', arcade: 'arcade', game: 'arcade', challenges: 'challenges', compose: 'challenges', challenge: 'challenges', upgrades: 'upgrades', gacha: 'upgrades', you: 'friends', login: 'friends', friends: 'friends', user: 'friends' };
     var active = map[route.name] || '';
     $all('.tabbar a').forEach(function (a) {
       var on = a.getAttribute('data-nav') === active;
@@ -308,15 +598,48 @@
   }
 
   /* ---------- Home ---------- */
+  function feedHtml() {
+    if (!auth.feed || !auth.feed.length) return '<p class="small muted">No friend activity yet. Add a friend by handle and their new pets, bests and challenge results show here.</p>';
+    return '<ul class="book-feed">' + auth.feed.slice(0, 6).map(function (ev) {
+      return '<li>' + feedAvatar(ev) + '<div><a href="#/u/' + encodeURIComponent(ev.handle) + '"><b>' + esc(ev.name) + '</b></a> <span>@' + esc(ev.handle) + '</span> ' + esc(ev.text) + '</div></li>';
+    }).join('') + '</ul>';
+  }
+  function homeBookHtml() {
+    if (auth.user) {
+      var roomBy = {};
+      (auth.rooms || []).forEach(function (r) { if (!r.full) roomBy[r.hostHandle] = r; });
+      var friendsHtml = auth.friends.length
+        ? '<div class="chips">' + auth.friends.map(function (f) {
+          var room = roomBy[f.handle];
+          return '<a class="chip cy" href="#/u/' + encodeURIComponent(f.handle) + '">' + esc(f.name) + ' @' + esc(f.handle) + '</a>' +
+            (room ? '<a class="chip gold" href="#/arcade/frog?room=' + encodeURIComponent(room.code) + '">Join ' + esc(f.name) + ' Catnap (' + esc(room.code) + ')</a>' : '');
+        }).join('') + '</div>'
+        : '<p class="small muted">No friends yet. Send a request by handle on the Friends page.</p>';
+      return '<div class="section-head"><h2>Friends</h2><span class="small">Signed in as @' + esc(auth.user.handle) + '</span></div>' +
+        '<div class="panel book-panel"><div class="book-top"><div><div class="kicker">Friends</div><h3>' + (auth.friends.length ? auth.friends.length + (auth.friends.length === 1 ? ' friend' : ' friends') : 'Find your people') + '</h3></div><div class="btn-row" style="margin-top:0"><a class="btn small alt" href="#/friends">Friends</a><a class="btn small alt" href="#/you">Profile</a></div></div>' +
+        friendsHtml +
+        (auth.incoming.length ? '<p class="book-alert"><a href="#/friends">' + auth.incoming.length + ' friend ' + (auth.incoming.length === 1 ? 'request' : 'requests') + ' waiting</a></p>' : '') +
+        '<div class="book-sub">Friend activity</div><div id="homeFeed">' + feedHtml() + '</div></div>';
+    }
+    return '<div class="section-head"><h2>Accounts</h2><span class="small">Guest mode</span></div>' +
+      '<div class="panel book-panel"><div class="kicker">Friends and profiles</div><h3>Play as yourself.</h3>' +
+      '<p class="small muted" style="margin-top:6px">Sign up with a handle, add a friend and see their pets and best times. ' + esc(auth.offline ? loginNote() : 'No email needed. Guest play stays in this browser.') + '</p>' +
+      '<div class="btn-row"><a class="btn primary small" href="#/login">Log in or sign up</a><a class="btn alt small" href="#/friends">Friends</a></div></div>';
+  }
+  function homeSubHtml() {
+    return auth.user
+      ? '@' + esc(auth.user.handle) + ' · ' + auth.friends.length + (auth.friends.length === 1 ? ' friend' : ' friends') + ' · ' + state.badges.length + (state.badges.length === 1 ? ' badge' : ' badges')
+      : state.badges.length + (state.badges.length === 1 ? ' badge' : ' badges') + ' · best scores saved here';
+  }
   function renderHome(token) {
-    var name = state.profile.name || 'Set your name';
+    var name = displayName();
     var wait = waitingIds().length;
     var petCount = Object.keys(state.pets.owned).length;
     var bestTotal = 0;
     Object.keys(state.best).forEach(function (k) { bestTotal += state.best[k]; });
     var html = '<a class="profile-strip" href="#/you" aria-label="Open your profile">' +
       '<div class="profile-main"><div class="profile-avatar">' + petAvatar() + '</div>' +
-      '<div><div class="profile-name">' + esc(name) + '</div><div class="profile-sub">' + state.badges.length + (state.badges.length === 1 ? ' badge' : ' badges') + ' · best scores saved here</div></div></div>' +
+      '<div><div class="profile-name">' + esc(name) + '</div><div class="profile-sub" id="homeSub">' + homeSubHtml() + '</div></div></div>' +
       '<div class="profile-side"><div class="profile-tokens">✦ ' + esc(C.formatTokens(state.tokens)) + '<small>tokens</small></div></div></a>';
     html += '<div class="tiles">' +
       '<a class="tile checkpoint wide" href="#/checkpoint">' +
@@ -344,9 +667,26 @@
         '<div><div class="tile-title">Upgrades</div><div class="tile-text">Spend tokens on dark themes, blinker looks, badges, dares and Echo.</div></div>' +
         '<div class="tile-foot"><span class="tile-cta">Shop ' + icon('arrow') + '</span><span class="tile-count">✦ ' + C.formatTokens(state.tokens) + '</span></div></a>' +
       '</div>' +
-      '<p class="home-note">Private toy. No feed, no accounts, no strangers. Everything here lives in this browser, and challenges travel only in links you send yourself.</p>';
+      '<div id="homeBook">' + homeBookHtml() + '</div>' +
+      '<p class="home-note">Private toy. No strangers, no ads. Guest play stays in this browser. Log in with your account to keep your save, pets and friends on it.</p>';
     appEl.innerHTML = html;
     if (token !== view.token) return;
+    if (auth.user) {
+      B.me().then(function (res) {
+        if (!res.ok || token !== view.token) return;
+        auth.friends = res.friends || []; auth.incoming = res.incoming || []; auth.outgoing = res.outgoing || []; auth.feed = res.feed || [];
+        var box = document.getElementById('homeBook');
+        if (box) box.innerHTML = homeBookHtml();
+        var sub = document.getElementById('homeSub');
+        if (sub) sub.innerHTML = homeSubHtml();
+        updateShell();
+      });
+      refreshHostRooms(function () {
+        if (token !== view.token) return;
+        var hb = document.getElementById('homeBook');
+        if (hb) hb.innerHTML = homeBookHtml();
+      });
+    }
   }
 
   /* ---------- Checkpoint builder and Frog gate ---------- */
@@ -401,7 +741,7 @@
         q.set('gate', 'frog');
         built.hash = '#/checkpoint?' + q.toString();
       } else {
-        built = new URL('../index.html', location.href);
+        built = new URL('../invite.html', location.href);
         if (to) built.searchParams.set('to', to);
         if (from) built.searchParams.set('from', from);
         if (mode === 'egg') {
@@ -472,13 +812,22 @@
       '<div class="page-head"><div class="kicker">Blinker Checkpoint · Frog gate</div><h1>Finish Catnap to open it.</h1><p>' + esc(from) + ' invites ' + esc(to) + '. Catch fireflies and paint Catnap with 16 drops. One screen, one or two frogs. The invitation opens when the painting is done.</p></div>' +
       '<div class="panel gate-frog-panel" id="gateCard">' +
         '<div class="gate-frog-head"><div><div class="kicker">Gate locked</div><h2>Frog &amp; Palette</h2></div><div class="gate-progress" id="gateProgress" data-gate-progress>Loading Catnap...</div></div>' +
+        coopLobbyHtml('gate') +
         '<iframe class="gate-frog-frame" id="gateFrame" src="../frog/" title="Frog and Palette gate" allow="autoplay"></iframe>' +
         '<p class="small muted" id="gateNote" style="margin-top:10px">Finish all 16 drops to unlock the invitation. The game runs only on this device. Reset on reopen starts a clean run.</p>' +
       '</div>';
     var frame = $('#gateFrame'), progressEl = $('#gateProgress'), noteEl = $('#gateNote');
-    var done = false, sentReset = false, revealTimer = 0;
+    var done = false, sentReset = false, revealTimer = 0, coopCode = '';
+    function openCoop(code) {
+      coopCode = String(code || '').toUpperCase();
+      if (!/^[A-Z0-9]{4}$/.test(coopCode)) return;
+      frame.src = frogFrameUrl(coopCode);
+      progressEl.textContent = 'Co-op room ' + coopCode;
+      if (noteEl) noteEl.textContent = 'Co-op room ' + coopCode + '. Both frogs count toward the same 16 drops. The invitation opens when Catnap is done.';
+    }
+    bindCoopLobby(appEl, { gate: { onOpen: openCoop, onJoin: openCoop } });
     function sendReset() {
-      if (!frame || !frame.contentWindow) return;
+      if (!frame || !frame.contentWindow || coopCode) return;
       sentReset = true;
       try { frame.contentWindow.postMessage({ type: 'reset' }, '*'); } catch (e) {}
     }
@@ -489,7 +838,10 @@
       var gold = document.getElementById('frogGold');
       if (gold && gold.parentNode) gold.parentNode.removeChild(gold);
     }
-    function onLoad() { if (!sentReset) sendReset(); }
+    function onLoad() {
+      try { if (coopCode && String(frame.contentWindow.location.search || '').indexOf('room=') < 0) { coopCode = ''; sentReset = false; } } catch (e) {}
+      if (!sentReset && !coopCode) sendReset();
+    }
     function showInvite() {
       if (viewToken !== view.token) return;
       stop();
@@ -500,14 +852,14 @@
       var d = e.data;
       if (!d || d.source !== 'blinker-frog') return;
       if (d.type === 'ready') {
-        progressEl.textContent = 'Catnap ready';
-        if (!sentReset) sendReset();
+        progressEl.textContent = coopCode ? 'Co-op room ' + coopCode + ' ready' : 'Catnap ready';
+        if (!sentReset && !coopCode) sendReset();
       } else if (d.type === 'started') {
         progressEl.textContent = 'Run started';
       } else if (d.type === 'progress') {
         var n = Number(d.value) || 0, total = Number(d.total) || 16;
-        progressEl.textContent = n + ' / ' + total + ' drops';
-        if (noteEl) noteEl.textContent = n >= total ? 'Catnap is complete.' : 'Finish all 16 drops to unlock the invitation. One or two frogs on this screen.';
+        progressEl.textContent = (coopCode ? 'Room ' + coopCode + ': ' : '') + n + ' / ' + total + ' drops';
+        if (noteEl) noteEl.textContent = n >= total ? 'Catnap is complete.' : coopCode ? 'Co-op room ' + coopCode + '. Both frogs count toward the same 16 drops. The invitation opens when Catnap is done.' : 'Finish all 16 drops to unlock the invitation. One or two frogs on this screen.';
       } else if (d.type === 'reset') {
         progressEl.textContent = '0 / 16 drops';
       } else if (d.type === 'finished') {
@@ -530,6 +882,248 @@
     view.cleanups.push(stop);
   }
 
+  /* ---------- Live versus game controller ---------- */
+  function versusScoreLabel(gameId, score) {
+    score = Math.max(0, Math.floor(Number(score) || 0));
+    return score + (gameId === 'egg' ? ' coins' : ' pts');
+  }
+  function versusProgressText(gameId, m) {
+    if (!m) return '0';
+    if (gameId === 'egg') return String(Math.floor(Number(m.score) || 0)) + ' coins' + (m.eggs != null ? ' · ' + Math.floor(Number(m.eggs) || 0) + ' eggs' : '');
+    if (gameId === 'beat') {
+      var t = Math.floor(Number(m.score) || 0) + ' pts';
+      if (m.progress != null) t += ' · ' + Math.floor(Number(m.progress) || 0) + (m.total ? '/' + m.total : '') + ' notes';
+      if (m.extra && m.extra.accuracy != null) t += ' · ' + m.extra.accuracy + '%';
+      return t;
+    }
+    if (gameId === 'wisp') return Math.floor(Number(m.score) || 0) + ' points';
+    return Math.floor(Number(m.score) || 0) + ' pts';
+  }
+  function versusExtraLine(gameId, p) {
+    var e = (p && p.extra) || {};
+    if (gameId === 'egg') {
+      var bits = [];
+      if (e.opened != null) bits.push(e.opened + ' eggs');
+      if (e.golden != null) bits.push(e.golden + ' golden');
+      return bits.join(' · ');
+    }
+    if (gameId === 'beat') {
+      var b = [];
+      if (e.accuracy != null) b.push(e.accuracy + '% accuracy');
+      if (e.combo != null) b.push('combo ' + e.combo);
+      if (e.perfect != null) b.push(e.perfect + ' perfect');
+      if (e.miss != null) b.push(e.miss + ' misses');
+      return b.join(' · ');
+    }
+    if (gameId === 'wisp' && e.caught != null) return e.caught + ' caught';
+    return '';
+  }
+  function startVersusGame(g, wrap, code, statusEl) {
+    var token = view.token;
+    var ws = null, closedByUs = false, phase = 'connecting', you = -1, players = [], seed = 0, songId = '', round = 0;
+    var gameCtl = null, finishSent = false, lastSend = 0, myProg = null, oppProg = null, runKey = '';
+    var countdownTimer = 0, countdownEndsAt = 0;
+    var meName = auth.user ? auth.user.name : (C.cleanName(state.profile.name) || 'Player');
+    var meHandle = auth.user ? auth.user.handle : '';
+
+    function wsSend(obj) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); } catch (e) {} }
+    function clearCountdown() { if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = 0; } }
+    function destroyGame() { if (gameCtl) { try { gameCtl.destroy(); } catch (e) {} gameCtl = null; } runKey = ''; }
+    function playerName(seat) {
+      for (var i = 0; i < players.length; i++) if (players[i].seat === seat) return players[i].name;
+      return seat === you ? meName : 'Opponent';
+    }
+    function oppSeat() { return you === 0 ? 1 : 0; }
+    function chipsHtml() {
+      return players.filter(function (p) { return p.connected !== false; }).map(function (p) {
+        return '<span class="chip' + (p.seat === you ? ' cy' : '') + '">' + esc(p.name) + (p.seat === you ? ' (you)' : '') + '</span>';
+      }).join('');
+    }
+    function ensureHud() {
+      if (!statusEl) return;
+      if (!$('[data-vs-hud]', statusEl)) {
+        statusEl.innerHTML = '<div class="versus-hud" data-vs-hud>' +
+          '<div class="vs-hud-side"><span>You</span><b data-vs-my>0</b></div>' +
+          '<div class="vs-hud-side opp"><span data-vs-opp-name>Opponent</span><b data-vs-opp>0</b><small data-vs-opp-sub></small></div></div>';
+      }
+      var nameEl = $('[data-vs-opp-name]', statusEl);
+      if (nameEl) nameEl.textContent = playerName(oppSeat());
+    }
+    function updateHud() {
+      ensureHud();
+      var myEl = $('[data-vs-my]', statusEl), oppEl = $('[data-vs-opp]', statusEl), subEl = $('[data-vs-opp-sub]', statusEl);
+      if (myEl) myEl.textContent = myProg ? versusProgressText(g.id, myProg) : '0';
+      if (oppEl) oppEl.textContent = oppProg ? versusProgressText(g.id, oppProg) : '0';
+      if (subEl) subEl.textContent = oppProg ? (oppProg.finished ? 'finished' : '') : 'waiting for progress';
+    }
+    function renderWaiting() {
+      clearCountdown(); statusEl.innerHTML = '';
+      wrap.innerHTML = '<div class="result-card panel versus-wait"><div class="kicker">Live versus · ' + esc(g.name) + '</div><h2>Room ' + esc(code) + '</h2>' +
+        '<p class="result-sub">Waiting for a friend to join. Share room code <b>' + esc(code) + '</b> or copy the room link above.</p>' +
+        '<div class="chips" style="justify-content:center;margin-top:12px">' + chipsHtml() + '</div>' +
+        '<p class="small muted" style="margin-top:10px">Both players get the same run and a shared countdown when your friend joins.</p></div>';
+    }
+    function renderCountdown(ms) {
+      clearCountdown(); statusEl.innerHTML = '';
+      wrap.innerHTML = '<div class="result-card panel versus-count"><div class="kicker">Room ' + esc(code) + ' · ' + esc(g.name) + '</div><div class="vs-count-num" data-vs-count>3</div>' +
+        '<p class="result-sub">Both players are in. Same run starts together.</p><div class="chips" style="justify-content:center;margin-top:10px">' + chipsHtml() + '</div></div>';
+      countdownEndsAt = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + Math.max(0, Number(ms) || 0);
+      function paint() {
+        var el = $('[data-vs-count]', wrap); if (!el) return;
+        var left = countdownEndsAt - (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        el.textContent = left > 0 ? String(Math.max(1, Math.ceil(left / 1000))) : 'GO';
+      }
+      paint();
+      countdownTimer = setInterval(paint, 60);
+    }
+    function sendProgress(p) {
+      if (phase !== 'playing' || finishSent) return;
+      var now = Date.now();
+      if (now - lastSend < 90) return;
+      lastSend = now;
+      wsSend({ type: 'progress', score: Math.floor(Number(p.score) || 0), progress: Math.floor(Number(p.progress) || 0), eggs: Math.floor(Number(p.eggs) || 0), extra: p.extra || null });
+    }
+    function onLocalProgress(p) {
+      if (phase !== 'playing' || finishSent) return;
+      myProg = p; updateHud(); sendProgress(p);
+    }
+    function onLocalFinish(result) {
+      if (finishSent) return;
+      finishSent = true;
+      var ex = result.extra || {};
+      myProg = { score: result.score, progress: ex.opened != null ? ex.opened : (ex.hits != null ? ex.hits : result.score), eggs: ex.opened, extra: ex };
+      if (g.id === 'beat' && ex.songId) {
+        C.beatBestUpdate(state, ex.songId, result.score);
+        persist(); updateShell();
+      }
+      updateHud();
+      var extra = {};
+      if (g.id === 'egg') extra = { golden: ex.golden || 0, opened: ex.opened || 0 };
+      else if (g.id === 'beat') extra = { songId: ex.songId, accuracy: ex.accuracy, combo: ex.combo, perfect: ex.perfect, great: ex.great, good: ex.good, miss: ex.miss, total: ex.total };
+      else if (g.id === 'wisp') extra = { caught: result.score };
+      wsSend({ type: 'finish', score: Math.floor(Number(result.score) || 0), extra: extra });
+    }
+    function startRun(runSeed, runSongId) {
+      if (token !== view.token) return;
+      var key = round + ':' + runSeed;
+      if (runKey === key && gameCtl) return;
+      clearCountdown(); destroyGame(); statusEl.innerHTML = '';
+      wrap.innerHTML = '';
+      finishSent = false; lastSend = 0; myProg = { score: 0, progress: 0 }; oppProg = null;
+      runKey = key; seed = runSeed; songId = runSongId || songId;
+      var opts = { seed: runSeed || 1, reduce: reduce, autoStart: true, onProgress: onLocalProgress, onFinish: onLocalFinish };
+      Object.assign(opts, gameCosmetics(g.id));
+      if (g.id === 'beat') Object.assign(opts, beatPlayOpts({ songId: songId || (C.BEAT_SONGS[0] && C.BEAT_SONGS[0].id) }));
+      phase = 'playing';
+      updateHud();
+      gameCtl = G.mountGame(wrap, g.id, opts);
+      if (!gameCtl) showError('This game could not start.');
+    }
+    function showResult(r) {
+      if (!r || token !== view.token) return;
+      if (phase === 'left' || phase === 'error') return;
+      phase = 'finished'; clearCountdown(); destroyGame(); statusEl.innerHTML = '';
+      var list = Array.isArray(r.players) ? r.players : [];
+      var winner = r.winner;
+      var heading = winner === 'tie' ? 'Draw!' : esc((list[winner] && list[winner].name) || 'Winner') + ' wins!';
+      var rows = list.map(function (p) {
+        var extra = versusExtraLine(g.id, p);
+        return '<div class="vs-result-row' + (winner === p.seat ? ' win' : '') + '"><div class="vs-result-name"><span>' + esc(p.name) + '</span>' + (winner === p.seat ? '<span class="tag done">Winner</span>' : '') + '</div>' +
+          '<b>' + esc(versusScoreLabel(g.id, p.score)) + '</b>' + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div>';
+      }).join('');
+      wrap.innerHTML = '<div class="result-card panel versus-result" data-result-at="' + esc(String(r.at || '')) + '">' + petAvatar() +
+        '<div class="kicker">Live versus · ' + esc(g.name) + ' · Room ' + esc(code) + '</div>' +
+        '<h2 class="vs-winner">' + heading + '</h2>' +
+        '<div class="vs-result-list">' + rows + '</div>' +
+        '<p class="result-sub">Same run, same countdown. Both players see this result.</p>' +
+        '<div class="result-actions"><button type="button" class="btn primary" data-vs-rematch>Play again</button><button type="button" class="btn alt" data-vs-solo>Play solo</button><a class="btn ghost" href="#/arcade">Back to Arcade</a></div></div>';
+      var rematch = $('[data-vs-rematch]', wrap);
+      if (rematch) rematch.addEventListener('click', function () { rematch.disabled = true; rematch.textContent = 'Starting again...'; wsSend({ type: 'rematch' }); });
+      var solo = $('[data-vs-solo]', wrap);
+      if (solo) solo.addEventListener('click', function () { navigate('#/arcade/' + g.id); });
+    }
+    function showLeftNotice(name) {
+      if (phase === 'left' || phase === 'finished' || phase === 'error') return;
+      phase = 'left'; clearCountdown(); destroyGame(); statusEl.innerHTML = '';
+      wrap.innerHTML = '<div class="result-card panel versus-left"><div class="kicker">Live versus · Room ' + esc(code) + '</div><h2>' + esc(name || 'Your friend') + ' left the room.</h2>' +
+        '<p class="result-sub">The match stopped. Play solo, or start a new room from the arcade.</p>' +
+        '<div class="result-actions"><button type="button" class="btn primary" data-vs-solo>Play solo</button><a class="btn alt" href="#/arcade">Back to Arcade</a></div></div>';
+      var solo = $('[data-vs-solo]', wrap);
+      if (solo) solo.addEventListener('click', function () { navigate('#/arcade/' + g.id); });
+    }
+    function showError(msg) {
+      if (phase === 'finished' || phase === 'left' || phase === 'error') return;
+      phase = 'error'; clearCountdown(); destroyGame(); statusEl.innerHTML = '';
+      wrap.innerHTML = '<div class="result-card panel versus-left"><div class="kicker">Live versus · Room ' + esc(code) + '</div><h2>Room not available.</h2>' +
+        '<p class="result-sub">' + esc(msg || 'The room closed.') + '</p>' +
+        '<div class="result-actions"><button type="button" class="btn primary" data-vs-solo>Play solo</button><a class="btn alt" href="#/arcade">Back to Arcade</a></div></div>';
+      var solo = $('[data-vs-solo]', wrap);
+      if (solo) solo.addEventListener('click', function () { navigate('#/arcade/' + g.id); });
+    }
+
+    wrap.innerHTML = '<div class="result-card panel versus-wait"><div class="kicker">Live versus</div><h2>Room ' + esc(code) + '</h2><p class="result-sub">Connecting to the room...</p></div>';
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    var qs = new URLSearchParams({ room: code, pid: playerPid(), name: meName, handle: meHandle }).toString();
+    try { ws = new WebSocket(proto + location.host + '/ws/versus?' + qs); }
+    catch (e) { showError('Could not open the live room on this page.'); return; }
+
+    ws.addEventListener('message', function (ev) {
+      if (closedByUs || token !== view.token) return;
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || typeof m !== 'object') return;
+      if (m.type === 'state') {
+        if (phase === 'left' || phase === 'error') return;
+        you = typeof m.you === 'number' ? m.you : you;
+        players = m.players || [];
+        seed = m.seed || seed; songId = m.songId || songId; round = m.round || round;
+        if (m.phase === 'waiting') {
+          if (phase !== 'waiting' || !wrap.querySelector('.versus-wait')) { phase = 'waiting'; renderWaiting(); }
+        } else if (m.phase === 'countdown') {
+          if (phase !== 'countdown') { phase = 'countdown'; renderCountdown(m.countdownMs); }
+        } else if (m.phase === 'playing') {
+          if (phase !== 'playing' || !gameCtl) startRun(m.seed, m.songId);
+        } else if (m.phase === 'finished' && m.result && phase !== 'finished') {
+          showResult(m.result);
+        }
+      } else if (m.type === 'countdown') {
+        if (phase === 'left' || phase === 'error') return;
+        phase = 'countdown'; seed = m.seed; songId = m.songId; round = m.round || round;
+        finishSent = false; myProg = null; oppProg = null;
+        renderCountdown(m.countdownMs);
+      } else if (m.type === 'start') {
+        if (phase === 'left' || phase === 'error') return;
+        seed = m.seed; songId = m.songId; round = m.round || round;
+        startRun(m.seed, m.songId);
+      } else if (m.type === 'progress') {
+        if (m.seat === you) return;
+        if (phase !== 'playing') return;
+        oppProg = m;
+        for (var i = 0; i < players.length; i++) if (players[i].seat === m.seat) { players[i].score = m.score; players[i].progress = m.progress; }
+        updateHud();
+      } else if (m.type === 'finished') {
+        if (m.seat === you) return;
+        if (phase !== 'playing') return;
+        for (var j = 0; j < players.length; j++) if (players[j].seat === m.seat) { players[j].score = m.score; players[j].finished = true; }
+        oppProg = Object.assign({}, oppProg || {}, { score: m.score, progress: oppProg ? oppProg.progress : 0, finished: true });
+        updateHud();
+      } else if (m.type === 'result') {
+        showResult(m);
+      } else if (m.type === 'left') {
+        if (m.seat === you) return;
+        if (phase === 'waiting' || phase === 'countdown' || phase === 'playing') showLeftNotice(m.name);
+      }
+    });
+    ws.addEventListener('close', function (ev) {
+      if (closedByUs || token !== view.token) return;
+      if (phase === 'finished' || phase === 'left' || phase === 'error') return;
+      showError(ev.reason || 'The room closed.');
+    });
+    view.cleanups.push(function () {
+      closedByUs = true; clearCountdown(); destroyGame();
+      try { if (ws) ws.close(); } catch (e) {}
+    });
+  }
+
   /* ---------- Arcade ---------- */
   function renderArcade() {
     var cards = C.GAMES.map(function (g) {
@@ -540,11 +1134,15 @@
         '<div><div class="gc-title">' + esc(g.name) + '</div><p class="gc-desc">' + esc(g.blurb) + '</p></div>' +
         '<div class="gc-meta"><span>' + (owned ? 'Best <b class="gc-best">' + (best ? esc(C.formatResultValue(g.mode, best, g.mode === 'score')) : 'none yet') : 'Locked') + '</b></span>' + (owned ? '' : '<span>✦ ' + g.price + '</span>') + '</div>' +
         (owned ? '<a class="btn small primary" href="#/arcade/' + g.id + '">Play ' + esc(g.name) + '</a>' : '<a class="btn small alt" href="#/upgrades">' + icon('lock') + ' Unlock for ' + g.price + ' tokens</a>') +
+        (g.id === 'frog' && owned ? coopLobbyHtml('arcade') : '') +
+        ((g.id === 'egg' || g.id === 'beat' || g.id === 'wisp') && owned ? versusLobbyHtml('arcade-' + g.id, g.id) : '') +
         '</article>';
     }).join('');
-    appEl.innerHTML = '<div class="page-head"><div class="kicker">Arcade</div><h1>Small games.<br>Big bragging rights.</h1><p>Every game takes 30 to 70 seconds. Solo runs pay tokens. Challenge runs put your score in a link for a friend to beat. The same seed gives both players the same run.</p></div>' +
+    appEl.innerHTML = '<div class="page-head"><div class="kicker">Arcade</div><h1>Small games.<br>Big bragging rights.</h1><p>Every game takes 10 to 45 seconds. Solo runs pay tokens. Live versus puts you and a friend in one room with the same run and one countdown. Challenge links still work for sending a run to beat later.</p></div>' +
       '<div class="game-grid">' + cards + '</div>' +
-      '<p class="home-note">Egg Blinker gates in checkpoint links are unchanged and still use the old page. Frog &amp; Palette opens the full Catnap slice and saves your best time. The arcade is a separate solo and challenge version with one run per challenge.</p>';
+      '<p class="home-note">Egg Blinker gates in checkpoint links are unchanged and still use the old page. Frog &amp; Palette opens the full Catnap slice and saves your best time. Play with a friend opens a live room on the local server. The arcade is a separate solo, challenge and versus version.</p>';
+    if (C.itemOwned(state, 'game:frog')) bindCoopLobby(appEl, {});
+    bindVersusLobby(appEl, {});
   }
 
   function renderGame(route) {
@@ -554,26 +1152,58 @@
       appEl.innerHTML = '<a class="back-link" href="#/arcade">← Arcade</a><div class="panel" style="text-align:center"><div class="kicker">Locked game</div><h2>' + esc(g.name) + '</h2><p class="lead" style="margin:8px auto 0">' + esc(g.blurb) + '</p><div class="btn-row" style="justify-content:center"><a class="btn primary" href="#/upgrades">Unlock in Upgrades for ' + g.price + ' tokens</a><a class="btn alt" href="#/arcade">Back to Arcade</a></div></div>';
       return;
     }
-    appEl.innerHTML = '<a class="back-link" href="#/arcade">← Arcade</a><div class="run-wrap" id="runWrap"></div>';
-    startSoloGame(g, $('#runWrap'));
+    var coopCode = g.id === 'frog' && route.query && /^[A-Za-z0-9]{4}$/.test(String(route.query.room || '')) ? String(route.query.room).toUpperCase() : '';
+    var versusCode = VERSUS_GAMES.indexOf(g.id) >= 0 && route.query && /^[A-Za-z0-9]{4}$/.test(String(route.query.room || '')) ? String(route.query.room).toUpperCase() : '';
+    var coopBanner = coopCode ? '<div class="coop-lobby coop-live" data-coop="live"><div class="coop-head"><div><div class="kicker">Live co-op</div><b>Room ' + esc(coopCode) + '</b></div><span class="coop-sub">Both frogs count toward the same 16 drops.</span></div><input class="coop-link" id="coopLiveLink" readonly aria-label="Co-op room link" value="' + esc(frogCoopUrl(coopCode)) + '"><div class="btn-row"><button type="button" class="btn small alt" id="coopLiveCopy">Copy link</button></div></div>' : '';
+    var versusBanner = versusCode ? '<div class="coop-lobby coop-live versus-live"><div class="coop-head"><div><div class="kicker">Live versus</div><b>Room ' + esc(versusCode) + '</b></div><span class="coop-sub">Same run, same countdown, one winner.</span></div><input class="coop-link" id="vsLiveLink" readonly aria-label="Versus room link" value="' + esc(versusUrl(g.id, versusCode)) + '"><div class="btn-row"><button type="button" class="btn small alt" id="vsLiveCopy">Copy link</button></div></div>' : '';
+    appEl.innerHTML = '<a class="back-link" href="#/arcade">← Arcade</a>' + coopBanner + versusBanner +
+      (versusCode ? '<div id="vsStatus" class="vs-status"></div>' : '') +
+      '<div class="run-wrap" id="runWrap"></div>';
+    if (coopCode) {
+      var lc = $('#coopLiveCopy');
+      if (lc) lc.addEventListener('click', function () { copyWithButton(lc, frogCoopUrl(coopCode), 'Link copied'); });
+    }
+    if (versusCode) {
+      var vlc = $('#vsLiveCopy');
+      if (vlc) vlc.addEventListener('click', function () { copyWithButton(vlc, versusUrl(g.id, versusCode), 'Link copied'); });
+      startVersusGame(g, $('#runWrap'), versusCode, $('#vsStatus'));
+      return;
+    }
+    startSoloGame(g, $('#runWrap'), coopCode ? { coop: { code: coopCode, name: auth.user ? auth.user.name : (state.profile.name || ''), handle: auth.user ? auth.user.handle : '' } } : null);
   }
 
-  function startSoloGame(g, wrap) {
+  function gameCosmetics(gameId) {
+    var cosm = state.cosmetics || {};
+    var gt = (cosm.gameThemes && cosm.gameThemes[gameId]) || C.DEFAULT_GAME_THEMES[gameId] || '';
+    return { gameTheme: gt, eggTheme: cosm.eggTheme || 'sunny', eggHat: cosm.eggHat || 'none' };
+  }
+  function startSoloGame(g, wrap, extra) {
     var seed = seed32();
-    var ctl = G.mountGame(wrap, g.id, {
+    var opts = {
       seed: seed, reduce: reduce,
       onFinish: function (result) { finishSoloGame(g, result, wrap); }
-    });
+    };
+    Object.assign(opts, gameCosmetics(g.id));
+    if (g.id === 'beat') Object.assign(opts, beatPlayOpts());
+    if (extra && extra.coop) opts.coop = extra.coop;
+    var ctl = G.mountGame(wrap, g.id, opts);
     if (!ctl) navigate('#/arcade');
   }
   function finishSoloGame(g, result, wrap) {
     var rec = C.recordSoloGame(state, g.id, result.score, C.dateKey(), result.extra || {});
     if (!rec.ok) { toast(rec.error || 'That run could not be saved.'); navigate('#/arcade'); return; }
     var badges = rec.badges || [];
+    var beatSong = null;
+    if (g.id === 'beat' && result.extra && result.extra.songId) beatSong = C.beatBestUpdate(state, result.extra.songId, result.score);
     persist(); updateShell(); announce(rec.awards, badges);
     var timeMode = g.mode === 'time';
     var extra = '';
     if (g.id === 'egg' && result.extra && result.extra.golden) extra = '<p class="result-sub">You opened ' + result.extra.golden + (result.extra.golden === 1 ? ' golden egg' : ' golden eggs') + ' and ' + result.extra.opened + ' eggs in all.</p>';
+    if (g.id === 'beat' && result.extra) {
+      var be = result.extra;
+      extra = '<p class="result-sub">' + esc(be.songTitle || 'Song') + ' · Accuracy ' + esc(String(be.accuracy)) + '% · Max combo ' + esc(String(be.combo)) + ' · ' + esc(String(be.hits)) + ' hits, ' + esc(String(be.miss)) + ' misses.</p>' +
+        (beatSong ? '<p class="result-sub">Best for this song: <b>' + esc(String(beatSong.best)) + ' pts</b>' + (beatSong.newBest ? ' · New song best!' : '') + '</p>' : '');
+    }
     if (g.id === 'frog' && result.extra) extra = '<p class="result-sub">Catnap finished with ' + (result.extra.players === 2 ? 'two frogs' : 'one frog') + '.</p>';
     if (g.id === 'echo' && result.extra) extra = '<p class="result-sub">Rounds cleared: ' + result.extra.rounds + ' of 8. Lives left: ' + result.extra.lives + '.</p>';
     wrap.innerHTML = '<div class="result-card panel">' + petAvatar() +
@@ -807,7 +1437,9 @@
       var res = pending.kind === 'game' ? result.score : result.res;
       finishComposerRun(pending, res);
     };
-    var ctl = pending.kind === 'game' ? G.mountGame(wrap, pending.key, { seed: pending.seed, reduce: reduce, onFinish: onFinish }) : G.mountDare(wrap, pending.key, { reduce: reduce, onFinish: onFinish });
+    var popts = { seed: pending.seed, reduce: reduce, onFinish: onFinish };
+    if (pending.kind === 'game') Object.assign(popts, gameCosmetics(pending.key));
+    var ctl = pending.kind === 'game' ? G.mountGame(wrap, pending.key, popts) : G.mountDare(wrap, pending.key, { reduce: reduce, onFinish: onFinish });
     if (!ctl) navigate('#/challenges');
   }
 
@@ -873,7 +1505,9 @@
       var b = t.kind === 'game' ? result.score : result.res;
       finishIncoming(t, b);
     };
-    var ctl = t.kind === 'game' ? G.mountGame(wrap, t.key, { seed: t.seed, reduce: reduce, onFinish: onFinish }) : G.mountDare(wrap, t.key, { reduce: reduce, onFinish: onFinish });
+    var iopts = { seed: t.seed, reduce: reduce, onFinish: onFinish };
+    if (t.kind === 'game') Object.assign(iopts, gameCosmetics(t.key));
+    var ctl = t.kind === 'game' ? G.mountGame(wrap, t.key, iopts) : G.mountDare(wrap, t.key, { reduce: reduce, onFinish: onFinish });
     if (!ctl) navigate('#/challenges');
   }
 
@@ -1057,6 +1691,26 @@
       var pet = id ? C.PET_BY_ID[id] : null;
       return '<span class="chip' + (pet ? ' gold' : '') + '">' + esc(slot.name) + ': ' + (pet ? esc(pet.name) : 'empty') + '</span>';
     }).join('');
+    function lootBoxHtml() {
+      var pool = C.lootPool();
+      var lk = { theme: 'Hub themes', background: 'Backgrounds', gameTheme: 'Game themes', eggTheme: 'Egg themes', eggHat: 'Egg hats' };
+      var counts = {};
+      pool.forEach(function (x) { counts[x.kind] = (counts[x.kind] || 0) + 1; });
+      var cats = Object.keys(lk).map(function (k) {
+        return '<span class="loot-cat"><b>' + (counts[k] || 0) + '</b> ' + lk[k] + '</span>';
+      }).join('');
+      var lodds = C.lootOdds().map(function (r) {
+        return '<div class="odds-row r-' + r.id + '"><div class="odds-head"><b>' + esc(r.name) + '</b><span>' + (r.odds * 100).toFixed(0) + '%</span></div><div class="odds-pets">' + r.items.map(function (it) {
+          return '<span class="odds-pet">' + esc(it.name) + ' ' + String(Math.round(it.odds * 10000) / 100) + '%</span>';
+        }).join('') + '</div></div>';
+      }).join('');
+      var can = state.tokens >= C.LOOT_BOX.price;
+      return '<div class="panel loot-panel" id="lootPanel"><div class="gacha-top"><div><div class="kicker">Loot Box</div><h2>One box. One cosmetic.</h2><p class="small muted">Each box costs <b>' + C.LOOT_BOX.price + ' tokens</b> and gives one random cosmetic from the pool: hub themes, backgrounds, game themes, egg themes and egg hats. Tokens only, no money ever. A duplicate pays back tokens: ' + C.LOOT_BOX.refunds.common + ' common, ' + C.LOOT_BOX.refunds.rare + ' rare, ' + C.LOOT_BOX.refunds.epic + ' epic, ' + C.LOOT_BOX.refunds.legendary + ' legendary.</p></div><div class="gacha-balance">✦ ' + esc(C.formatTokens(state.tokens)) + '<small>tokens</small></div></div>' +
+        '<div class="loot-cats">' + cats + '</div>' +
+        '<div class="btn-row"><button type="button" class="btn' + (can ? ' primary' : ' alt') + '" id="lootBox"' + (can ? '' : ' disabled') + '>Open Loot Box · ✦ ' + C.LOOT_BOX.price + '</button></div>' +
+        '<details class="loot-odds"><summary>Loot pool and odds (' + pool.length + ' items)</summary><div class="loot-pool-list">' + lodds + '</div></details>' +
+        '<p class="scroll-note">Box pulls use a random seed stored in this save, so they work offline. Your daily free pet pull stays free.</p></div>';
+    }
     appEl.innerHTML = '<div class="page-head"><div class="kicker">Pet gacha</div><h1>A friend in every slot.</h1><p>Pets are cosmetic only. Pull with tokens earned in games and challenges. Each pet fits one or more slots: a companion beside you, a hat or accessory on your avatar, and a profile buddy next to your picture. You own ' + ownedCount + ' of ' + C.PETS.length + '.</p></div>' +
       '<div class="panel gacha-panel"><div class="gacha-top"><div><div class="kicker">Pull</div><h2>Open a capsule</h2><p class="small muted">First pull each day is free. A duplicate levels the pet up one step, up to level ' + C.GACHA.maxLevel + '. At max level a duplicate pays back ' + C.GACHA.refund + ' tokens.</p></div><div class="gacha-balance">✦ ' + esc(C.formatTokens(state.tokens)) + '<small>tokens</small></div></div>' +
       '<div class="gacha-actions">' +
@@ -1064,7 +1718,8 @@
         '<button type="button" class="btn' + (state.tokens >= C.GACHA.single ? ' primary' : ' alt') + '" id="pullOne"' + (state.tokens >= C.GACHA.single ? '' : ' disabled') + '>Pull one · ✦ ' + C.GACHA.single + '</button>' +
         '<button type="button" class="btn' + (state.tokens >= C.GACHA.ten ? ' primary' : ' alt') + '" id="pullTen"' + (state.tokens >= C.GACHA.ten ? '' : ' disabled') + '>Pull ten · ✦ ' + C.GACHA.ten + '</button>' +
       '</div><p class="scroll-note">' + (freeOk ? 'Your free pull is ready. It resets each day.' : 'You used your free pull today. Come back tomorrow.') + ' Pulls use a random seed stored in this save, so they work offline.</p></div>' +
-      '<div class="section-head"><h2>Equipped</h2><span class="small">Change them in You</span></div><div class="chips">' + equipped + '</div>' +
+      lootBoxHtml() +
+      '<div class="section-head"><h2>Equipped</h2><span class="small">Change them in your inventory</span></div><div class="chips">' + equipped + '</div>' +
       '<div class="section-head"><h2>Odds</h2><span class="small">Shown per pet</span></div><div class="odds-list">' + oddsHtml + '</div>' +
       '<div class="btn-row"><a class="btn alt small" href="#/you">Collection and equips</a></div>';
     if (token !== view.token) return;
@@ -1080,6 +1735,34 @@
     var pf = $('#pullFree'); if (pf) pf.addEventListener('click', function () { doPull({ free: true }); });
     var p1 = $('#pullOne'); if (p1) p1.addEventListener('click', function () { doPull({ count: 1 }); });
     var p10 = $('#pullTen'); if (p10) p10.addEventListener('click', function () { doPull({ count: 10 }); });
+    var lb = $('#lootBox'); if (lb) lb.addEventListener('click', function () {
+      var r = C.pullLootBox(state);
+      if (!r.ok) { toast('Not enough tokens. Need ' + (r.missing || 0) + ' more.'); return; }
+      persist(); updateShell(); syncOutSubscriptions();
+      showLootReveal(r);
+    });
+  }
+
+  function showLootReveal(r) {
+    var old = document.getElementById('lootReveal');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var it = r.item;
+    var tag = r.duplicate ? 'Duplicate · +' + r.refund + ' tokens' : 'New cosmetic';
+    var el = document.createElement('div');
+    el.id = 'lootReveal'; el.className = 'gacha-reveal loot-reveal';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Loot box result');
+    el.innerHTML = '<div class="gacha-reveal-inner"><div class="kicker">Loot Box</div>' +
+      '<div class="loot-box-anim" aria-hidden="true"><span class="loot-box-lid"></span><span class="loot-box-body">✦</span></div>' +
+      '<h2>' + esc(it.name) + '</h2>' +
+      '<div class="loot-grid one"><div class="gacha-card loot-card r-' + r.rarity + ' is-new"><div class="gacha-art">' + cosmeticVisual(it.kind, it.item) + '</div><div class="gacha-rar">' + esc(petRarityName(r.rarity)) + '</div><b class="gacha-name">' + esc(it.name) + '</b><span class="gacha-tag">' + esc(tag) + '</span></div></div>' +
+      '<p class="small muted">' + esc(it.desc || '') + '</p>' +
+      '<p class="small muted">' + (r.duplicate ? 'You already own it, so the box paid back ' + r.refund + ' tokens.' : 'Added to your inventory. Equip it from the floating profile button.') + '</p>' +
+      '<button type="button" class="btn primary" id="lootClose">Continue</button></div>';
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('open'); });
+    function close() { if (el.parentNode) el.parentNode.removeChild(el); render(); }
+    $('#lootClose', el).addEventListener('click', close);
+    view.cleanups.push(function () { if (el.parentNode) el.parentNode.removeChild(el); });
   }
 
   function showGachaReveal(r) {
@@ -1104,6 +1787,528 @@
     view.cleanups.push(function () { if (el.parentNode) el.parentNode.removeChild(el); });
   }
 
+  /* ---------- Inventory panel ---------- */
+  var INV_KINDS = [
+    { kind: 'theme', title: 'Hub themes', list: function () { return C.THEMES; } },
+    { kind: 'background', title: 'Backgrounds', list: function () { return C.BACKGROUNDS; } },
+    { kind: 'gameTheme', title: 'Game themes', list: function () { return C.GAME_THEMES; } },
+    { kind: 'eggTheme', title: 'Egg themes', list: function () { return C.EGG_THEMES; } },
+    { kind: 'eggHat', title: 'Egg hats', list: function () { return C.EGG_HATS; } },
+    { kind: 'look', title: 'Blinker looks', list: function () { return C.LOOKS; } },
+    { kind: 'pin', title: 'Profile pins', list: function () { return C.PINS; } }
+  ];
+  var INV_KIND_LABEL = { theme: 'Hub theme', background: 'Background', gameTheme: 'Game theme', eggTheme: 'Egg theme', eggHat: 'Egg hat', look: 'Blinker look', pin: 'Profile pin' };
+  var THEME_SWATCH = { midnight: ['#101833', '#22305e'], sunset: ['#432034', '#7a3a49'], forest: ['#12372f', '#2a6b55'], arcade: ['#2a174d', '#7d3fbf'], ember: ['#3d221a', '#9b4b2c'], tide: ['#0f3040', '#2b7a86'], heather: ['#2e1a40', '#77509c'], gilded: ['#2c2414', '#9a7a35'] };
+  var BG_SWATCH = { night: ['#0a0d20', '#1b2450'], emberhaze: ['#2a1512', '#7c3a22'], aurora: ['#0c1b2c', '#2f8f86'], tideglass: ['#071b2b', '#1e6f93'] };
+  var GAME_SWATCH = { egg: ['#3b2c12', '#ffd661'], beat: ['#141331', '#8af7ff'], wisp: ['#122436', '#b79bff'], frog: ['#10261d', '#7fe6a8'] };
+  var EGG_SWATCH = { sunny: ['#fff0bd', '#f0b24a'], mint: ['#d7fff2', '#58c9a4'], ember: ['#ffd0b0', '#c64a2a'] };
+  var invOverlay = null;
+  var invDetailInfo = null;
+  var invPhotoMsg = null;
+  var MAX_PHOTO_SOURCE = 8 * 1024 * 1024;
+
+  function cosmeticVisual(kind, item) {
+    if (kind === 'theme') {
+      var ts = THEME_SWATCH[item.id] || ['#151c3b', '#3a4a8c'];
+      return '<span class="inv-swatch swatch-theme" style="background:linear-gradient(135deg,' + ts[0] + ',' + ts[1] + ')"><i></i></span>';
+    }
+    if (kind === 'background') {
+      var bs = BG_SWATCH[item.id] || ['#0a0d20', '#1b2450'];
+      return '<span class="inv-swatch swatch-bg" style="background:radial-gradient(circle at 35% 30%,' + bs[1] + ',' + bs[0] + ' 70%)"><i></i><i></i><i></i></span>';
+    }
+    if (kind === 'gameTheme') {
+      var gs = GAME_SWATCH[item.game] || ['#141331', '#8af7ff'];
+      var gname = C.GAME_BY_ID[item.game] ? C.GAME_BY_ID[item.game].name.split(' ')[0] : item.game;
+      return '<span class="inv-swatch swatch-game" style="background:linear-gradient(135deg,' + gs[0] + ',' + gs[1] + ')"><em>' + esc(gname) + '</em></span>';
+    }
+    if (kind === 'eggTheme') {
+      var es = EGG_SWATCH[item.id] || EGG_SWATCH.sunny;
+      return '<span class="inv-egg" style="background:linear-gradient(160deg,' + es[0] + ',' + es[1] + ')"><i></i></span>';
+    }
+    if (kind === 'eggHat') {
+      var sym = item.id === 'bow' ? '⋈' : item.id === 'crown' ? '♛' : item.id === 'halo' ? '◯' : '·';
+      return '<span class="inv-hat hat-' + esc(item.id) + '">' + sym + '</span>';
+    }
+    if (kind === 'look') {
+      return '<span class="inv-look-look look-' + esc(item.id) + '">' + eyeSeal('mini') + '</span>';
+    }
+    return '<span class="inv-pin-look">' + pinFor(item.id, 'mini') + '</span>';
+  }
+
+  function isEquipped(kind, id) {
+    var cosm = state.cosmetics || {};
+    if (kind === 'gameTheme') {
+      var gt = C.GAME_THEME_BY_ID[id];
+      var map = cosm.gameThemes || {};
+      return !!(gt && map[gt.game] === id);
+    }
+    if (kind === 'background' || kind === 'eggTheme' || kind === 'eggHat') return cosm[kind] === id;
+    return state.equipped[kind] === id;
+  }
+
+  function invSlotsHtml() {
+    var cosm = state.cosmetics || {};
+    var gt = cosm.gameThemes || {};
+    var entries = [
+      { k: 'theme', label: 'Hub theme', v: (C.THEME_BY_ID[state.equipped.theme] || {}).name || state.equipped.theme },
+      { k: 'background', label: 'Background', v: (C.BACKGROUND_BY_ID[cosm.background] || {}).name || 'Night Stars' },
+      { k: 'eggTheme', label: 'Egg theme', v: (C.EGG_THEME_BY_ID[cosm.eggTheme] || {}).name || 'Sunny Shell' },
+      { k: 'eggHat', label: 'Egg hat', v: (C.EGG_HAT_BY_ID[cosm.eggHat] || {}).name || 'No hat' },
+      { k: 'look', label: 'Blinker look', v: (C.LOOK_BY_ID[state.equipped.look] || {}).name || state.equipped.look },
+      { k: 'pin', label: 'Profile pin', v: (C.PIN_BY_ID[state.equipped.pin] || {}).name || 'No pin' }
+    ];
+    C.GAME_THEME_GAMES.forEach(function (g) {
+      var gid = gt[g] || C.DEFAULT_GAME_THEMES[g];
+      entries.push({ k: 'game-' + g, label: (C.GAME_BY_ID[g] || {}).name || g, v: (C.GAME_THEME_BY_ID[gid] || {}).name || gid });
+    });
+    C.PET_SLOTS.forEach(function (s) {
+      var pid = state.pets.equipped[s.id];
+      entries.push({ k: 'pet-' + s.id, label: s.name, v: pid ? ((C.PET_BY_ID[pid] || {}).name || pid) : 'Empty' });
+    });
+    return '<div class="inv-slots">' + entries.map(function (e) {
+      return '<div class="inv-slot" data-slot="' + e.k + '"><span>' + esc(e.label) + '</span><b>' + esc(e.v) + '</b></div>';
+    }).join('') + '</div>';
+  }
+
+  function invPetsHtml() {
+    return C.PETS.map(function (pet) {
+      var lv = state.pets.owned[pet.id];
+      var owned = !!lv;
+      var eq = C.PET_SLOTS.filter(function (s) { return pet.slots.indexOf(s.id) >= 0 && state.pets.equipped[s.id] === pet.id; }).map(function (s) { return C.PET_SLOT_BY_ID[s.id].name; });
+      return '<button type="button" class="inv-card pet-inv r-' + pet.rarity + (owned ? ' owned' : ' locked') + (eq.length ? ' eq' : '') + '" data-inv-card data-pet="' + esc(pet.id) + '" data-rarity="' + pet.rarity + '" aria-label="' + esc(pet.name + (owned ? ' owned' : ' locked')) + '">' +
+        '<span class="inv-card-art">' + petArt(pet.id) + '</span><b class="inv-card-name">' + (owned ? esc(pet.name) : '???') + '</b>' +
+        '<span class="inv-card-meta">' + (owned ? 'Lv ' + lv + (eq.length ? ' · ' + esc(eq.join(', ')) : '') : 'Locked · ' + esc(petRarityName(pet.rarity))) + '</span></button>';
+    }).join('');
+  }
+
+  function invCosmeticCard(kind, item) {
+    var itemId = C.itemIdFor(kind, item.id);
+    var owned = C.itemOwned(state, itemId);
+    var eq = owned && isEquipped(kind, item.id);
+    var rarity = C.rarityOf(kind, item);
+    var meta = owned ? (eq ? 'Equipped' : (C.PET_RARITY_BY_ID[rarity] ? C.PET_RARITY_BY_ID[rarity].name : rarity)) : 'Locked';
+    if (kind === 'gameTheme' && item.game && C.GAME_BY_ID[item.game]) meta += ' · ' + C.GAME_BY_ID[item.game].name;
+    return '<button type="button" class="inv-card cosm r-' + rarity + (owned ? ' owned' : ' locked') + (eq ? ' eq' : '') + '" data-inv-card data-kind="' + kind + '" data-id="' + esc(item.id) + '" data-rarity="' + rarity + '" aria-label="' + esc(item.name + (owned ? ' owned' : ' locked')) + '">' +
+      '<span class="inv-card-art">' + cosmeticVisual(kind, item) + '</span><b class="inv-card-name">' + esc(item.name) + '</b><span class="inv-card-meta">' + esc(meta) + '</span></button>';
+  }
+
+  function inventoryGroupHtml(group) {
+    var items = group.list();
+    var ownedCount = 0;
+    items.forEach(function (it) { if (C.itemOwned(state, C.itemIdFor(group.kind, it.id))) ownedCount++; });
+    return '<div class="section-head"><h2>' + esc(group.title) + '</h2><span class="small">' + ownedCount + ' of ' + items.length + ' owned</span></div>' +
+      '<div class="inv-grid" data-group="' + group.kind + '">' + items.map(function (it) { return invCosmeticCard(group.kind, it); }).join('') + '</div>';
+  }
+
+  function inventoryPanelHtml() {
+    var photo = myPhoto();
+    var handle = auth.user ? '@' + auth.user.handle : 'Guest';
+    var pmsg = invPhotoMsg
+      ? '<p class="inv-photo-msg ' + (invPhotoMsg.error ? 'err' : 'ok') + '" data-photo-msg role="' + (invPhotoMsg.error ? 'alert' : 'status') + '">' + esc(invPhotoMsg.text) + '</p>'
+      : '<p class="inv-photo-msg" data-photo-msg role="status" hidden></p>';
+    return '<div class="inv-panel-head">' +
+      '<div class="inv-id"><div class="inv-avatar profile-avatar">' + petAvatar() + '</div>' +
+      '<div class="inv-who"><div class="kicker">Your profile and inventory</div><h2>' + esc(displayName()) + '</h2>' +
+      '<div class="chips"><span class="chip cy">' + esc(handle) + '</span><span class="chip gold">✦ ' + esc(C.formatTokens(state.tokens)) + ' tokens</span>' + (auth.user ? '' : '<span class="chip">Guest save</span>') + '</div></div>' +
+      '<button type="button" class="inv-x" data-inv-close aria-label="Close profile and inventory">×</button></div>' +
+      '<div class="inv-photo-row">' +
+        (auth.user ? '<label class="btn small alt inv-photo-btn">Change photo<input type="file" accept="image/png,image/jpeg,image/webp" id="invPhotoInput" data-photo-input hidden></label>' : '<span class="small muted">Log in to set a profile photo.</span>') +
+        (auth.user && photo ? '<button type="button" class="btn ghost small" id="invPhotoClear">Remove photo</button>' : '') +
+        '<span class="small muted">Square crop, kept under 200 KB. PNG, JPG or WebP.</span>' +
+      '</div>' + pmsg + '</div>' +
+      '<div class="inv-scroll">' +
+        '<div class="section-head"><h2>Equipped slots</h2><span class="small">Tap a card to change</span></div>' + invSlotsHtml() +
+        '<div class="section-head"><h2>Pets</h2><span class="small">' + Object.keys(state.pets.owned).length + ' of ' + C.PETS.length + ' owned</span></div><div class="inv-grid" data-group="pets">' + invPetsHtml() + '</div>' +
+        INV_KINDS.map(inventoryGroupHtml).join('') +
+        '<div class="btn-row"><a class="btn alt small" href="#/gacha" data-inv-goto="#/gacha">Pet gacha and Loot Boxes</a>' +
+          (auth.user ? '<button type="button" class="btn ghost small" id="invLogout">Log out</button>' : '<a class="btn primary small" href="#/login" data-inv-goto="#/login">Log in or sign up</a>') + '</div>' +
+        '<p class="scroll-note">' + (auth.user ? 'Saved to your account on this PC, on the local server.' : 'Saved in this browser as a guest.') + '</p>' +
+      '</div>';
+  }
+
+  function invDetailHtml(info) {
+    if (info.type === 'pet') {
+      var pet = C.PET_BY_ID[info.id];
+      if (!pet) return '';
+      var lv = state.pets.owned[pet.id];
+      var owned = !!lv;
+      var btns = pet.slots.map(function (slot) {
+        var sn = C.PET_SLOT_BY_ID[slot].name;
+        var on = state.pets.equipped[slot] === pet.id;
+        return on
+          ? '<button type="button" class="btn primary small" data-pet-slot="' + slot + '" data-pet-id="' + pet.id + '" data-pet-action="unequip">Unequip ' + esc(sn) + '</button>'
+          : '<button type="button" class="btn alt small" data-pet-slot="' + slot + '" data-pet-id="' + pet.id + '" data-pet-action="equip">Equip ' + esc(sn) + '</button>';
+      }).join('');
+      return '<div class="inv-detail-card r-' + pet.rarity + '"><button type="button" class="inv-detail-x" data-detail-close aria-label="Close details">×</button>' +
+        '<div class="inv-detail-art">' + petArt(pet.id) + '</div>' +
+        '<div class="kicker">' + esc(petRarityName(pet.rarity)) + ' · Pet</div><h3>' + esc(owned ? pet.name : '???') + '</h3>' +
+        '<p>' + esc(owned ? pet.desc : 'Not owned yet. Pull the pet gacha to find it.') + '</p>' +
+        '<p class="small muted">' + (owned ? 'Lv ' + lv + ' · Slots: ' + esc(petSlotNames(pet)) : 'Locked') + '</p>' +
+        '<div class="btn-row">' + (owned ? btns : '<a class="btn primary small" href="#/gacha" data-inv-goto="#/gacha">Open pet gacha</a>') + '<button type="button" class="btn ghost small" data-detail-close>Close</button></div></div>';
+    }
+    var kind = info.kind, id = info.id;
+    var found = C.findItem(C.itemIdFor(kind, id));
+    if (!found) return '';
+    var item = found.item;
+    var rarity = C.rarityOf(kind, item);
+    var isOwned = C.itemOwned(state, C.itemIdFor(kind, id));
+    var eq = isOwned && isEquipped(kind, id);
+    var isDefault = Number(item.price) === 0;
+    var action;
+    if (!isOwned) action = '<a class="btn primary small" href="#/gacha" data-inv-goto="#/gacha">Open Loot Boxes</a>';
+    else if (eq && !isDefault) action = '<button type="button" class="btn primary small" data-ekind="' + kind + '" data-eid="' + esc(id) + '" data-eunequip="1">Unequip</button>';
+    else if (eq && isDefault) action = '<span class="tag done">Equipped</span>';
+    else action = '<button type="button" class="btn primary small" data-ekind="' + kind + '" data-eid="' + esc(id) + '" data-eunequip="0">Equip</button>';
+    var status = isOwned ? ('Owned' + (eq ? ' · Equipped' : ' · Not equipped')) : 'Locked · Find it in a Loot Box';
+    var extra = kind === 'gameTheme' && item.game && C.GAME_BY_ID[item.game] ? ' · ' + C.GAME_BY_ID[item.game].name : '';
+    return '<div class="inv-detail-card r-' + rarity + '"><button type="button" class="inv-detail-x" data-detail-close aria-label="Close details">×</button>' +
+      '<div class="inv-detail-art">' + cosmeticVisual(kind, item) + '</div>' +
+      '<div class="kicker">' + esc(petRarityName(rarity)) + ' · ' + esc(INV_KIND_LABEL[kind] || kind) + esc(extra) + '</div><h3>' + esc(item.name) + '</h3>' +
+      '<p>' + esc(item.desc || '') + '</p><p class="small muted">' + esc(status) + '</p>' +
+      '<div class="btn-row">' + action + '<button type="button" class="btn ghost small" data-detail-close>Close</button></div></div>';
+  }
+
+  function setInvPhotoMsg(text, isError) {
+    invPhotoMsg = text ? { text: text, error: !!isError } : null;
+    if (!invOverlay) return;
+    var el = invOverlay.querySelector('[data-photo-msg]');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+    el.className = 'inv-photo-msg' + (isError ? ' err' : ' ok');
+    el.setAttribute('role', isError ? 'alert' : 'status');
+  }
+
+  function handlePhotoFile(file) {
+    if (!file) return;
+    if (!/^image\//i.test(file.type || '')) { setInvPhotoMsg('Pick an image file (PNG, JPG or WebP).', true); return; }
+    if (file.size > MAX_PHOTO_SOURCE) { setInvPhotoMsg('Photo is too large. Pick an image under 8 MB so it can be scaled down.', true); return; }
+    var reader = new FileReader();
+    reader.onerror = function () { setInvPhotoMsg('That image could not be read. Pick a PNG, JPG or WebP.', true); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = function () { setInvPhotoMsg('That image could not be read. Pick a PNG, JPG or WebP.', true); };
+      img.onload = function () {
+        try {
+          var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+          var side = Math.min(iw, ih);
+          if (!side) { setInvPhotoMsg('That image is empty. Pick another one.', true); return; }
+          var out = 192, cv = document.createElement('canvas');
+          cv.width = out; cv.height = out;
+          var ctx = cv.getContext('2d');
+          ctx.fillStyle = '#0b0d20'; ctx.fillRect(0, 0, out, out);
+          ctx.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, 0, 0, out, out);
+          var url = '', qs = [0.84, 0.7, 0.55, 0.4];
+          for (var i = 0; i < qs.length; i++) { url = cv.toDataURL('image/jpeg', qs[i]); if (C.checkAvatarDataUrl(url).ok) break; }
+          var chk = C.checkAvatarDataUrl(url);
+          if (!chk.ok) { setInvPhotoMsg('Photo is too large after scaling. Pick a smaller image.', true); return; }
+          setInvPhotoMsg('Saving photo...', false);
+          B.updateMe({ avatar: url }).then(function (res) {
+            if (!res.ok) { setInvPhotoMsg(res.error || 'Could not save your photo.', true); return; }
+            if (res.user) auth.user = res.user; else if (auth.user) auth.user.avatar = url;
+            invPhotoMsg = { text: 'Photo saved.', error: false };
+            updateShell(); paintInventory(); toast('Photo saved.');
+          });
+        } catch (err) { setInvPhotoMsg('That image could not be read. Pick a PNG, JPG or WebP.', true); }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function closeInvDetail() {
+    invDetailInfo = null;
+    if (!invOverlay) return;
+    var el = invOverlay.querySelector('#invDetail');
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+  }
+
+  function openInvDetail(info) {
+    invDetailInfo = info;
+    if (!invOverlay) return;
+    var el = invOverlay.querySelector('#invDetail');
+    if (!el) return;
+    el.hidden = false;
+    el.innerHTML = invDetailHtml(info);
+    $all('[data-detail-close]', el).forEach(function (b) { b.addEventListener('click', closeInvDetail); });
+    $all('[data-inv-goto]', el).forEach(function (a) { a.addEventListener('click', function () { closeInventoryPanel(true); }); });
+    $all('[data-ekind]', el).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var kind = btn.getAttribute('data-ekind'), id = btn.getAttribute('data-eid');
+        var want = btn.getAttribute('data-eunequip') === '1';
+        var f = C.findItem(C.itemIdFor(kind, id));
+        var name = f ? f.item.name : id;
+        var ok = want ? C.unequip(state, kind, id) : C.equip(state, kind, id);
+        if (!ok) { toast('Could not change that item.'); return; }
+        persist(); updateShell(); closeInvDetail(); paintInventory(); toast((want ? 'Unequipped ' : 'Equipped ') + name + '.');
+      });
+    });
+    $all('[data-pet-slot]', el).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var slot = btn.getAttribute('data-pet-slot'), petId = btn.getAttribute('data-pet-id');
+        var unequip = btn.getAttribute('data-pet-action') === 'unequip';
+        var pet = C.PET_BY_ID[petId];
+        var ok = C.equipPet(state, slot, unequip ? '' : petId);
+        if (!ok) { toast('That pet does not fit there.'); return; }
+        persist(); updateShell(); closeInvDetail(); paintInventory(); toast((unequip ? 'Unequipped ' : 'Equipped ') + (pet ? pet.name : 'pet') + '.');
+      });
+    });
+  }
+
+  function bindInventory() {
+    if (!invOverlay) return;
+    $all('[data-inv-close]', invOverlay).forEach(function (b) { b.addEventListener('click', function () { closeInventoryPanel(); }); });
+    $all('[data-inv-card]', invOverlay).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.hasAttribute('data-pet')) openInvDetail({ type: 'pet', id: btn.getAttribute('data-pet') });
+        else openInvDetail({ type: 'cosmetic', kind: btn.getAttribute('data-kind'), id: btn.getAttribute('data-id') });
+      });
+    });
+    $all('[data-inv-goto]', invOverlay).forEach(function (a) { a.addEventListener('click', function () { closeInventoryPanel(true); }); });
+    var input = invOverlay.querySelector('#invPhotoInput');
+    if (input) input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      input.value = '';
+      if (f) handlePhotoFile(f);
+    });
+    var clear = invOverlay.querySelector('#invPhotoClear');
+    if (clear) clear.addEventListener('click', function () {
+      clear.disabled = true;
+      B.updateMe({ avatar: '' }).then(function (res) {
+        clear.disabled = false;
+        if (!res.ok) { setInvPhotoMsg(res.error || 'Could not remove your photo.', true); return; }
+        if (res.user) auth.user = res.user; else if (auth.user) delete auth.user.avatar;
+        invPhotoMsg = { text: 'Photo removed.', error: false };
+        updateShell(); paintInventory(); toast('Photo removed.');
+      });
+    });
+    var lo = invOverlay.querySelector('#invLogout');
+    if (lo) lo.addEventListener('click', function () { closeInventoryPanel(true); doLogout(); });
+  }
+
+  function paintInventory() {
+    if (!invOverlay) return;
+    invOverlay.innerHTML = '<div class="inv-backdrop" data-inv-close></div>' +
+      '<aside class="inv-panel" data-inv-panel role="dialog" aria-modal="true" aria-label="Profile and inventory">' + inventoryPanelHtml() + '</aside>' +
+      '<div class="inv-detail" id="invDetail" hidden></div>';
+    bindInventory();
+  }
+
+  function invEscHandler(e) {
+    if (e.key !== 'Escape' || !invOverlay) return;
+    var detail = invOverlay.querySelector('#invDetail');
+    if (detail && !detail.hidden) { closeInvDetail(); return; }
+    closeInventoryPanel();
+  }
+
+  function openInventoryPanel() {
+    if (invOverlay) return;
+    invPhotoMsg = null;
+    invOverlay = document.createElement('div');
+    invOverlay.id = 'invOverlay';
+    invOverlay.className = 'inv-overlay';
+    document.body.classList.add('inv-open');
+    document.body.appendChild(invOverlay);
+    paintInventory();
+    requestAnimationFrame(function () { if (invOverlay) invOverlay.classList.add('open'); });
+    document.addEventListener('keydown', invEscHandler);
+  }
+
+  function closeInventoryPanel(silent) {
+    if (invOverlay && invOverlay.parentNode) invOverlay.parentNode.removeChild(invOverlay);
+    invOverlay = null;
+    invDetailInfo = null;
+    document.body.classList.remove('inv-open');
+    document.removeEventListener('keydown', invEscHandler);
+    if (!silent) {
+      var r = C.parseRoute(location.hash);
+      if (r.name === 'you') navigate('#/home');
+    }
+  }
+
+  /* ---------- Floating profile button ---------- */
+  var fabPos = { x: C.DEFAULT_FAB.x, y: C.DEFAULT_FAB.y };
+  var fabDrag = null;
+  var fabSlashing = false;
+  var fabTrail = null;
+  var fabBound = false;
+  var fabOpenTimer = 0;
+
+  function updateFabFace() {
+    if (!fabFace) return;
+    var photo = myPhoto();
+    fabFace.innerHTML = photo ? '<img class="avatar-photo" src="' + esc(photo) + '" alt="">' : eyeSeal('fab-eye');
+  }
+
+  function applyFabPosition() {
+    if (!fabEl) return;
+    fabEl.style.left = fabPos.x + 'px';
+    fabEl.style.top = fabPos.y + 'px';
+    fabEl.style.right = 'auto';
+    fabEl.style.bottom = 'auto';
+  }
+
+  function syncFab() {
+    if (!fabEl) return;
+    updateFabFace();
+    if (fabDrag && fabDrag.active) return;
+    if (fabSlashing) return;
+    var saved = state.ui && state.ui.youBtn ? state.ui.youBtn : null;
+    fabPos = C.clampFabPos(saved || C.DEFAULT_FAB, innerWidth, innerHeight, 56);
+    applyFabPosition();
+  }
+
+  function spawnSparkles(x, y, n) {
+    if (reduce) return;
+    for (var i = 0; i < n; i++) {
+      var s = document.createElement('span');
+      s.className = 'fab-spark';
+      var ang = (Math.PI * 2 * i) / n + Math.random() * 0.6;
+      var dist = 22 + Math.random() * 26;
+      s.style.left = x + 'px'; s.style.top = y + 'px';
+      s.style.setProperty('--dx', Math.round(Math.cos(ang) * dist) + 'px');
+      s.style.setProperty('--dy', Math.round(Math.sin(ang) * dist) + 'px');
+      s.style.animationDelay = Math.round(Math.random() * 60) + 'ms';
+      document.body.appendChild(s);
+      (function (node) { setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 760); })(s);
+    }
+  }
+
+  function tapFab() {
+    if (!fabEl) return;
+    if (invOverlay) return;
+    fabEl.classList.remove('pop'); void fabEl.offsetWidth; fabEl.classList.add('pop');
+    var r = fabEl.getBoundingClientRect();
+    spawnSparkles(r.left + r.width / 2, r.top + r.height / 2, 8);
+    clearTimeout(fabOpenTimer);
+    fabOpenTimer = setTimeout(function () {
+      if (fabEl) fabEl.classList.remove('pop');
+      openInventoryPanel();
+    }, reduce ? 0 : 190);
+  }
+
+  function segHitsRect(x1, y1, x2, y2, r, pad) {
+    var p = pad || 0;
+    var minX = r.left - p, maxX = r.right + p, minY = r.top - p, maxY = r.bottom + p;
+    for (var i = 0; i <= 12; i++) {
+      var t = i / 12;
+      var x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
+      if (x >= minX && x <= maxX && y >= minY && y <= maxY) return true;
+    }
+    return false;
+  }
+
+  function slashFab(x1, y1, x2, y2) {
+    if (!fabEl || fabSlashing || invOverlay) return;
+    fabSlashing = true;
+    fabEl.classList.remove('pop', 'settle');
+    fabEl.classList.add('slash');
+    var r = fabEl.getBoundingClientRect();
+    if (x1 == null || y1 == null || x2 == null || y2 == null) { x1 = r.left - 18; y1 = r.top - 8; x2 = r.right + 18; y2 = r.bottom + 8; }
+    var line = document.createElement('span');
+    line.className = 'fab-slash-line';
+    var dx = x2 - x1, dy = y2 - y1;
+    var len = Math.max(46, Math.hypot(dx, dy));
+    var ang = Math.atan2(dy, dx) * 180 / Math.PI;
+    line.style.left = x1 + 'px'; line.style.top = y1 + 'px'; line.style.width = (len + 26) + 'px';
+    line.style.transform = 'rotate(' + ang + 'deg)';
+    document.body.appendChild(line);
+    spawnSparkles(r.left + r.width / 2, r.top + r.height / 2, 12);
+    setTimeout(function () {
+      if (line.parentNode) line.parentNode.removeChild(line);
+      if (!fabEl) return;
+      fabEl.classList.remove('slash'); void fabEl.offsetWidth; fabEl.classList.add('spin');
+      setTimeout(function () {
+        if (fabEl) fabEl.classList.remove('spin');
+        fabSlashing = false;
+        if (!invOverlay) openInventoryPanel();
+      }, reduce ? 0 : 300);
+    }, reduce ? 0 : 430);
+  }
+
+  function initFab() {
+    if (!fabEl || fabBound) return;
+    fabBound = true;
+    syncFab();
+    fabEl.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (invOverlay) return;
+      e.preventDefault();
+      var r = fabEl.getBoundingClientRect();
+      fabDrag = { active: true, id: e.pointerId, startX: e.clientX, startY: e.clientY, offX: e.clientX - r.left, offY: e.clientY - r.top, startPos: { x: fabPos.x, y: fabPos.y }, moved: false, startTime: performance.now() };
+      try { fabEl.setPointerCapture(e.pointerId); } catch (err) {}
+      fabEl.classList.remove('pop', 'settle');
+      fabEl.classList.add('grab');
+    });
+    fabEl.addEventListener('pointermove', function (e) {
+      if (!fabDrag || !fabDrag.active || e.pointerId !== fabDrag.id) return;
+      var dx = e.clientX - fabDrag.startX, dy = e.clientY - fabDrag.startY;
+      if (!fabDrag.moved && Math.hypot(dx, dy) > 6) fabDrag.moved = true;
+      if (!fabDrag.moved) return;
+      var p = C.clampFabPos({ x: e.clientX - fabDrag.offX, y: e.clientY - fabDrag.offY }, innerWidth, innerHeight, 56);
+      fabPos = p;
+      applyFabPosition();
+    });
+    function endDrag(e) {
+      if (!fabDrag || !fabDrag.active) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== fabDrag.id) return;
+      var d = fabDrag;
+      fabDrag = null;
+      fabEl.classList.remove('grab');
+      try { fabEl.releasePointerCapture(d.id); } catch (err) {}
+      if (e && e.type === 'pointercancel') { fabPos = d.startPos; applyFabPosition(); return; }
+      var dx = (e ? e.clientX : d.startX) - d.startX, dy = (e ? e.clientY : d.startY) - d.startY;
+      var dist = Math.hypot(dx, dy);
+      var dur = performance.now() - d.startTime;
+      if (d.moved) {
+        var rr = fabEl.getBoundingClientRect();
+        var cx = rr.left + rr.width / 2, cy = rr.top + rr.height / 2;
+        var ex = e ? e.clientX : d.startX, ey = e ? e.clientY : d.startY;
+        var zone = 12;
+        var crossed = (d.startX < cx - zone && ex > cx + zone) || (d.startX > cx + zone && ex < cx - zone) || (d.startY < cy - zone && ey > cy + zone) || (d.startY > cy + zone && ey < cy - zone);
+        if (dist >= 46 && dur <= 450 && crossed) {
+          fabPos = d.startPos; applyFabPosition();
+          slashFab(d.startX, d.startY, ex, ey);
+        } else {
+          state.ui = state.ui || {};
+          state.ui.youBtn = { x: fabPos.x, y: fabPos.y };
+          persist();
+          fabEl.classList.remove('settle'); void fabEl.offsetWidth; fabEl.classList.add('settle');
+        }
+        return;
+      }
+      tapFab();
+    }
+    fabEl.addEventListener('pointerup', endDrag);
+    fabEl.addEventListener('pointercancel', endDrag);
+    fabEl.addEventListener('click', function (e) { e.preventDefault(); });
+    window.addEventListener('pointermove', function (e) {
+      if (invOverlay || (fabDrag && fabDrag.active) || fabSlashing) { fabTrail = null; return; }
+      if (e.pointerType !== 'mouse' && !(e.buttons > 0)) { fabTrail = null; return; }
+      var now = performance.now();
+      if (fabTrail) {
+        var dx = e.clientX - fabTrail.x, dy = e.clientY - fabTrail.y;
+        var dist = Math.hypot(dx, dy), dt = Math.max(1, now - fabTrail.t);
+        if (dist >= 28 && dist / dt >= 0.55) {
+          var r = fabEl.getBoundingClientRect();
+          if (segHitsRect(fabTrail.x, fabTrail.y, e.clientX, e.clientY, r, 4)) {
+            slashFab(fabTrail.x, fabTrail.y, e.clientX, e.clientY);
+            fabTrail = null;
+            return;
+          }
+        }
+        if (now - fabTrail.t > 140) fabTrail = null;
+      }
+      fabTrail = { x: e.clientX, y: e.clientY, t: now };
+    }, { passive: true });
+    window.addEventListener('resize', function () {
+      if (fabDrag && fabDrag.active) return;
+      if (fabSlashing) return;
+      var saved = state.ui && state.ui.youBtn;
+      if (saved) { fabPos = C.clampFabPos(saved, innerWidth, innerHeight, 56); applyFabPosition(); }
+    });
+  }
+
   /* ---------- You ---------- */
   function renderYou() {
     var s = state.stats;
@@ -1114,7 +2319,10 @@
       var earned = state.badges.indexOf(b.id) >= 0;
       return '<div class="badge-card' + (earned ? ' earned' : '') + '"><span class="badge-ico">' + icon(b.icon) + '</span><div><b>' + esc(b.name) + '</b><span>' + esc(b.desc) + '</span></div></div>';
     }).join('');
-    var saveNote = memoryOnly ? 'This browser blocks local storage. Progress is kept in memory only and will be lost on refresh.' : 'Saved in this browser. Tokens, badges and unlocks do not follow you to another device.';
+    var saveNote = auth.user
+      ? 'Saved to your account on this PC, on the local server. Log in with @' + auth.user.handle + ' to get it back.'
+      : memoryOnly ? 'This browser blocks local storage. Progress is kept in memory only and will be lost on refresh.'
+      : 'Saved in this browser as a guest.' + (auth.offline ? ' ' + loginNote() : ' Log in to move this save to an account.');
     var petSlotsHtml = C.PET_SLOTS.map(function (slot) {
       var id = state.pets.equipped[slot.id];
       var pet = id ? C.PET_BY_ID[id] : null;
@@ -1134,12 +2342,19 @@
       }).join('');
       return '<article class="pet-card owned r-' + pet.rarity + '"><div class="pet-card-art">' + petArt(pet.id) + '</div><div class="pet-card-body"><b>' + esc(pet.name) + '</b><span>' + esc(petRarityName(pet.rarity)) + ' · Lv ' + lv + ' · ' + esc(petSlotNames(pet)) + '</span><p>' + esc(pet.desc) + '</p><div class="pet-card-actions">' + btns + '</div></div></article>';
     }).join('');
+    var meta = auth.user
+      ? '<div class="chips"><span class="chip cy">@' + esc(auth.user.handle) + '</span><span class="chip">' + auth.friends.length + (auth.friends.length === 1 ? ' friend' : ' friends') + '</span><span class="chip">' + s.wins + (s.wins === 1 ? ' challenge win' : ' challenge wins') + '</span></div>'
+      : '';
     appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
       '<div class="panel"><div class="profile-big"><div class="profile-avatar" style="position:relative">' + petAvatar() + '</div>' +
-      '<div><div class="kicker">Your corner</div><h2>' + esc(state.profile.name || 'Someone') + '</h2></div><div style="margin-left:auto;text-align:right"><div class="big-token">✦ ' + C.formatTokens(state.tokens) + '<small>tokens</small></div></div></div>' +
-      '<form class="form" id="youForm" style="margin-top:14px"><div class="field"><label for="youName">Name on challenges and the home strip</label><div class="paste-row"><input id="youName" maxlength="24" autocomplete="off" placeholder="Sam" value="' + esc(state.profile.name) + '"><button type="submit" class="btn small primary">Save name</button></div></div></form>' +
-      '<p class="scroll-note">' + esc(saveNote) + (loadInfo.corrupt ? ' A damaged save was backed up and a fresh one started.' : '') + '</p></div>' +
-      '<div class="section-head"><h2>Your numbers</h2><span class="small">On this browser</span></div>' +
+      '<div><div class="kicker">' + (auth.user ? 'Your profile' : 'Your corner') + '</div><h2>' + esc(displayName()) + '</h2>' + meta + '</div><div style="margin-left:auto;text-align:right"><div class="big-token">✦ ' + C.formatTokens(state.tokens) + '<small>tokens</small></div></div></div>' +
+      '<form class="form" id="youForm" style="margin-top:14px"><div class="field"><label for="youName">' + (auth.user ? 'Display name' : 'Name on challenges and the home strip') + '</label><div class="paste-row"><input id="youName" maxlength="24" autocomplete="off" placeholder="Sam" value="' + esc(displayName() === 'Set your name' ? '' : displayName()) + '"><button type="submit" class="btn small primary">Save name</button></div></div></form>' +
+      '<p class="scroll-note">' + esc(saveNote) + (!auth.user && loadInfo.corrupt ? ' A damaged save was backed up and a fresh one started.' : '') + '</p>' +
+      (auth.user
+        ? '<div class="btn-row"><a class="btn alt small" href="#/friends">Friends</a><button type="button" class="btn ghost small" id="logoutBtn">Log out</button></div>'
+        : '<div class="btn-row"><a class="btn small primary" href="#/login">Log in or sign up</a></div>') +
+      '</div>' +
+      '<div class="section-head"><h2>Your numbers</h2><span class="small">' + (auth.user ? 'On your account' : 'On this browser') + '</span></div>' +
       '<div class="stats-grid"><div class="stat"><b>' + s.runs + '</b><span>Runs</span></div><div class="stat"><b>' + s.wins + '</b><span>Wins</span></div><div class="stat"><b>' + s.duels + '</b><span>Duels</span></div>' +
       '<div class="stat"><b>' + s.dareRuns + '</b><span>Dares</span></div><div class="stat"><b>' + s.goldenEggs + '</b><span>Golden eggs</span></div><div class="stat"><b>' + state.badges.length + '</b><span>Badges</span></div></div>' +
       '<div class="chips" style="margin-top:12px">' + bests + '</div>' +
@@ -1150,10 +2365,24 @@
       '<div class="section-head"><h2>Badges</h2><span class="small">' + state.badges.length + ' of ' + C.BADGES.length + ' earned</span></div><div class="badge-grid">' + badges + '</div>';
     $('#youForm').addEventListener('submit', function (e) {
       e.preventDefault();
-      state.profile.name = C.cleanName($('#youName').value);
+      var nextName = C.cleanName($('#youName').value);
+      if (auth.user) {
+        if (!nextName) { toast('Add a display name.'); return; }
+        B.updateMe({ name: nextName }).then(function (res) {
+          if (!res.ok) { toast(res.error || 'Could not save your name.'); return; }
+          auth.user.name = nextName;
+          state.profile.name = nextName;
+          persist(); updateShell(); render();
+          toast('Name saved as ' + nextName + '.');
+        });
+        return;
+      }
+      state.profile.name = nextName;
       persist(); updateShell(); render();
       toast(state.profile.name ? 'Name saved as ' + state.profile.name + '.' : 'Name cleared.');
     });
+    var lo = $('#logoutBtn');
+    if (lo) lo.addEventListener('click', doLogout);
     $all('[data-unequip]', appEl).forEach(function (btn) {
       btn.addEventListener('click', function () {
         var slot = btn.getAttribute('data-unequip');
@@ -1168,6 +2397,287 @@
         if (!C.equipPet(state, slot, id)) { toast('That pet does not fit this slot.'); return; }
         persist(); render(); toast('Equipped ' + C.PET_BY_ID[id].name + ' as ' + C.PET_SLOT_BY_ID[slot].name.toLowerCase() + '.');
       });
+    });
+  }
+
+  /* ---------- Accounts and friends ---------- */
+  function setAuthFrom(res) {
+    if (res.user !== undefined) auth.user = res.user || null;
+    auth.friends = res.friends || [];
+    auth.incoming = res.incoming || [];
+    auth.outgoing = res.outgoing || [];
+    auth.feed = res.feed || [];
+  }
+  function hasMigrationFlag() {
+    try { return !!(store && store.getItem(MIGRATION_KEY)); } catch (e) { return false; }
+  }
+  function setMigrationFlag() {
+    try { if (store) store.setItem(MIGRATION_KEY, '1'); } catch (e) {}
+  }
+  function migrateGuestIfNeeded(res) {
+    return new Promise(function (resolve) {
+      var raw = null;
+      try { raw = store ? store.getItem(C.STORE_KEY) : null; } catch (e) { raw = null; }
+      if (hasMigrationFlag() || raw == null) { resolve({ migrated: false }); return; }
+      setMigrationFlag();
+      if (res.hasSave) { resolve({ migrated: false }); return; }
+      var guest = C.loadState(store).state;
+      B.updateMe({ state: guest }).then(function (up) {
+        if (up.ok) {
+          setAuthFrom(up);
+          state = C.mergeState(up.state);
+          resolve({ migrated: true });
+        } else {
+          resolve({ migrated: false });
+        }
+      });
+    });
+  }
+  function finishAuth(res, isSignup) {
+    setAuthFrom(res);
+    state = C.mergeState(res.state);
+    return migrateGuestIfNeeded(res).then(function (m) {
+      if (isSignup && auth.user) state.profile.name = auth.user.name;
+      persist(); updateShell();
+      return m;
+    });
+  }
+  function doLogout() {
+    if (!B) return;
+    B.logout().then(function () {
+      auth.user = null; auth.friends = []; auth.incoming = []; auth.outgoing = []; auth.feed = []; auth.rooms = [];
+      var g = C.loadState(store);
+      state = g.state;
+      memoryOnly = !g.persistent;
+      updateShell(); render();
+      toast('Logged out. Back to the guest save.');
+    });
+  }
+  function initAuth() {
+    if (!B || !B.available()) { auth.checked = true; auth.offline = true; auth.server = false; return Promise.resolve(); }
+    return B.session().then(function (res) {
+      auth.checked = true;
+      if (res.ok) {
+        auth.server = true; auth.offline = false;
+        if (res.user) { setAuthFrom(res); state = C.mergeState(res.state); }
+      } else if (res.offline) {
+        auth.offline = true; auth.server = false;
+      } else {
+        auth.server = true;
+      }
+    });
+  }
+
+  function renderLogin() {
+    if (auth.user) {
+      appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
+        '<div class="page-head"><div class="kicker">Accounts</div><h1>You are in.</h1><p>Signed in as <b>@' + esc(auth.user.handle) + '</b> (' + esc(auth.user.name) + ').</p></div>' +
+        '<div class="panel"><p class="small muted">Your tokens, pets, equips, themes and best times are saved on this account on the local server.</p>' +
+        '<div class="btn-row"><a class="btn primary small" href="#/you">Your profile</a><a class="btn alt small" href="#/friends">Friends</a><button type="button" class="btn ghost small" id="logoutBtn">Log out</button></div></div>';
+      var lo = $('#logoutBtn');
+      if (lo) lo.addEventListener('click', doLogout);
+      return;
+    }
+    appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
+      '<div class="page-head"><div class="kicker">Accounts</div><h1>Your account.</h1><p>Sign up with a handle, a display name and a password. No email needed. Each account keeps its own tokens, pets, equips and best times on this PC.</p></div>' +
+      (auth.offline ? '<div class="posting warn" style="margin:0 0 14px;max-width:none">' + esc(loginNote()) + '</div>' : '') +
+      '<div class="panel"><div class="auth-tabs" role="tablist"><button type="button" class="auth-tab on" id="tabLogin" role="tab" aria-selected="true">Log in</button><button type="button" class="auth-tab" id="tabSignup" role="tab" aria-selected="false">Sign up</button></div>' +
+      '<form class="form" id="authForm" novalidate>' +
+      '<div class="field"><label for="authHandle">Handle</label><input id="authHandle" maxlength="21" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="@sam"><span class="small muted">' + esc(B.handleHint()) + '</span></div>' +
+      '<div class="field" id="authNameRow" hidden><label for="authName">Display name</label><input id="authName" maxlength="24" autocomplete="nickname" placeholder="Sam"></div>' +
+      '<div class="field"><label for="authPass">Password</label><input id="authPass" type="password" maxlength="200" autocomplete="current-password" placeholder="At least 6 characters"></div>' +
+      '<p class="form-note">Passwords are stored hashed on your PC. No email is needed. Data stays in the local data file and is never sent anywhere.</p>' +
+      '<p class="auth-msg" id="authMsg" role="alert" hidden></p>' +
+      '<button type="submit" class="btn primary wide" id="authSubmit">Log in</button></form></div>';
+    var mode = 'login';
+    function showMsg(text) { var el = $('#authMsg'); el.textContent = text || ''; el.hidden = !text; }
+    function setMode(next) {
+      mode = next;
+      var signup = mode === 'signup';
+      $('#tabLogin').classList.toggle('on', !signup); $('#tabLogin').setAttribute('aria-selected', signup ? 'false' : 'true');
+      $('#tabSignup').classList.toggle('on', signup); $('#tabSignup').setAttribute('aria-selected', signup ? 'true' : 'false');
+      $('#authNameRow').hidden = !signup;
+      $('#authPass').setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+      $('#authSubmit').textContent = signup ? 'Create account' : 'Log in';
+      showMsg('');
+    }
+    $('#tabLogin').addEventListener('click', function () { setMode('login'); });
+    $('#tabSignup').addEventListener('click', function () { setMode('signup'); });
+    $('#authForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      showMsg('');
+      var handle = B.normalizeHandle($('#authHandle').value);
+      var name = C.cleanName($('#authName').value);
+      var pw = $('#authPass').value;
+      if (!handle) { showMsg('Enter your handle.'); return; }
+      if (mode === 'signup' && !name) { showMsg('Add a display name.'); return; }
+      if (!pw) { showMsg('Enter your password.'); return; }
+      var btn = $('#authSubmit');
+      btn.disabled = true;
+      var call = mode === 'signup' ? B.signup(handle, name, pw) : B.login(handle, pw);
+      call.then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) {
+          if (res.offline) auth.offline = true;
+          showMsg(res.error || 'That did not work.');
+          return;
+        }
+        auth.server = true; auth.offline = false;
+        var wasSignup = mode === 'signup';
+        finishAuth(res, wasSignup).then(function (m) {
+          updateShell();
+          navigate('#/home');
+          if (wasSignup) toast('Welcome, ' + auth.user.name + '! Signed in as @' + auth.user.handle + '.');
+          else toast('Logged in as @' + auth.user.handle + '.');
+        });
+      });
+    });
+  }
+
+  function friendsBodyHtml() {
+    var incoming = auth.incoming.length ? auth.incoming.map(function (r) {
+      return '<div class="friend-row"><div class="friend-main"><b>' + esc(r.name) + '</b><span>@' + esc(r.handle) + ' wants to be friends</span></div><div class="friend-actions"><button type="button" class="btn small primary" data-accept="' + esc(r.handle) + '">Accept</button><button type="button" class="btn small alt" data-decline="' + esc(r.handle) + '">Decline</button></div></div>';
+    }).join('') : '<p class="small muted">No waiting requests.</p>';
+    var outgoing = auth.outgoing.length ? auth.outgoing.map(function (r) {
+      return '<div class="friend-row"><div class="friend-main"><b>' + esc(r.name) + '</b><span>@' + esc(r.handle) + ' · request sent</span></div><span class="tag wait">Pending</span></div>';
+    }).join('') : '<p class="small muted">No sent requests waiting.</p>';
+    var roomBy = {};
+    (auth.rooms || []).forEach(function (r) { if (!r.full) roomBy[r.hostHandle] = r; });
+    var friends = auth.friends.length ? auth.friends.map(function (f) {
+      var room = roomBy[f.handle];
+      return '<div class="friend-row"><a class="friend-main friend-link-main" href="#/u/' + encodeURIComponent(f.handle) + '"><b>' + esc(f.name) + '</b><span>@' + esc(f.handle) + '</span></a>' +
+        '<div class="friend-actions">' + (room ? '<a class="btn small primary" href="#/arcade/frog?room=' + encodeURIComponent(room.code) + '">Join</a>' : '') + '<span class="tag done">Friends</span></div></div>';
+    }).join('') : '<p class="small muted">No friends yet. Send a request by handle above, or share your handle @' + esc(auth.user ? auth.user.handle : 'you') + ' so a friend can add you.</p>';
+    return '<div class="section-head"><h2>Requests</h2><span class="small">' + auth.incoming.length + ' waiting</span></div>' + incoming +
+      '<div class="section-head"><h2>Sent</h2><span class="small">' + auth.outgoing.length + '</span></div>' + outgoing +
+      '<div class="section-head"><h2>Friends</h2><span class="small">' + auth.friends.length + '</span></div>' + friends;
+  }
+  function bindFriendButtons() {
+    $all('[data-accept]', appEl).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var handle = btn.getAttribute('data-accept');
+        B.acceptFriend(handle).then(function (res) {
+          if (!res.ok) { toast(res.error || 'Could not accept.'); return; }
+          setAuthFrom(res); render(); toast('You and @' + handle + ' are friends now.');
+        });
+      });
+    });
+    $all('[data-decline]', appEl).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var handle = btn.getAttribute('data-decline');
+        B.declineFriend(handle).then(function (res) {
+          if (!res.ok) { toast(res.error || 'Could not decline.'); return; }
+          setAuthFrom(res); render(); toast('Request declined.');
+        });
+      });
+    });
+  }
+  function renderFriends(token) {
+    if (!auth.user) {
+      appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
+        '<div class="page-head"><div class="kicker">Friends</div><h1>Friends.</h1><p>Log in to add friends by handle, accept requests and see friend activity on Home.</p></div>' +
+        '<div class="panel"><p class="small muted">' + (auth.offline ? esc(loginNote()) : 'You are browsing as a guest.') + '</p><div class="btn-row"><a class="btn primary small" href="#/login">Log in or sign up</a></div></div>';
+      return;
+    }
+    appEl.innerHTML = '<a class="back-link" href="#/home">← Home</a>' +
+      '<div class="page-head"><div class="kicker">Friends</div><h1>Friends.</h1><p>Your handle is <b>@' + esc(auth.user.handle) + '</b>. Send a friend request by handle. Friends can see each other&#39;s profiles, pets and best times.</p></div>' +
+      '<form class="panel form" id="friendForm" novalidate><div class="field"><label for="friendHandle">Add a friend by handle</label><div class="paste-row"><input id="friendHandle" maxlength="21" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@ellie"><button type="submit" class="btn primary small" id="friendAdd">Add friend</button></div></div><p class="auth-msg" id="friendMsg" role="alert" hidden></p></form>' +
+      '<div class="panel" id="friendsBody" style="margin-top:14px">' + friendsBodyHtml() + '</div>';
+    bindFriendButtons();
+    $('#friendForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var msg = $('#friendMsg'); msg.hidden = true;
+      var handle = B.normalizeHandle($('#friendHandle').value);
+      if (!handle) { msg.textContent = 'Enter a handle.'; msg.hidden = false; return; }
+      var btn = $('#friendAdd'); btn.disabled = true;
+      B.requestFriend(handle).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { msg.textContent = res.error || 'Could not send that request.'; msg.hidden = false; return; }
+        setAuthFrom(res);
+        $('#friendHandle').value = '';
+        render();
+        toast('Friend request sent to @' + handle + '.');
+      });
+    });
+    refreshHostRooms(function () {
+      if (token !== view.token) return;
+      var body = document.getElementById('friendsBody');
+      if (body) { body.innerHTML = friendsBodyHtml(); bindFriendButtons(); }
+    });
+    B.me().then(function (res) {
+      if (!res.ok || token !== view.token || !auth.user) return;
+      setAuthFrom(res);
+      var body = document.getElementById('friendsBody');
+      if (body) { body.innerHTML = friendsBodyHtml(); bindFriendButtons(); }
+      updateShell();
+      refreshHostRooms(function () {
+        if (token !== view.token) return;
+        var b2 = document.getElementById('friendsBody');
+        if (b2) { b2.innerHTML = friendsBodyHtml(); bindFriendButtons(); }
+      });
+    });
+  }
+
+  function userActionHtml(p) {
+    if (p.friendship === 'self') return '<a class="btn small alt" href="#/you">Open your profile</a>';
+    if (p.friendship === 'friends') return '<span class="chip gold">Friends</span>';
+    if (p.friendship === 'outgoing') return '<span class="chip">Request sent</span>';
+    if (p.friendship === 'incoming') return '<button type="button" class="btn small primary" data-accept="' + esc(p.handle) + '">Accept</button><button type="button" class="btn small alt" data-decline="' + esc(p.handle) + '">Decline</button>';
+    return '<button type="button" class="btn small primary" data-add-user="' + esc(p.handle) + '">Add friend</button>';
+  }
+  function renderUserProfile(p) {
+    var slotRows = C.PET_SLOTS.map(function (slot) {
+      var id = p.pets.equipped[slot.id];
+      var pet = id ? C.PET_BY_ID[id] : null;
+      var lv = pet ? p.pets.owned[pet.id] : 0;
+      return '<div class="pet-slot-row"><div class="pet-slot-info"><b>' + esc(slot.name) + '</b><span>' + esc(slot.desc) + '</span></div>' +
+        (pet ? '<div class="pet-mini r-' + pet.rarity + '">' + petArt(pet.id) + '</div><div class="pet-slot-cur"><b>' + esc(pet.name) + '</b><span>Lv ' + (lv || 1) + '</span></div>'
+             : '<div class="pet-slot-cur empty-slot"><b>Empty</b><span>No pet here</span></div>') + '</div>';
+    }).join('');
+    var petCards = C.PETS.map(function (pet) {
+      var lv = p.pets.owned[pet.id];
+      if (!lv) return '<article class="pet-card missing r-' + pet.rarity + '"><div class="pet-card-art">' + petArt(pet.id) + '</div><div class="pet-card-body"><b>???</b><span>' + esc(petRarityName(pet.rarity)) + '</span></div></article>';
+      return '<article class="pet-card owned r-' + pet.rarity + '"><div class="pet-card-art">' + petArt(pet.id) + '</div><div class="pet-card-body"><b>' + esc(pet.name) + '</b><span>' + esc(petRarityName(pet.rarity)) + ' · Lv ' + lv + ' · ' + esc(petSlotNames(pet)) + '</span></div></article>';
+    }).join('');
+    var owned = p.owned.map(function (id) { var f = C.findItem(id); return f ? f.item.name : ''; }).filter(Boolean);
+    var ownedHtml = owned.length ? owned.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') : '<p class="small muted">No paid extras yet.</p>';
+    var bests = C.GAMES.map(function (g) {
+      return '<span class="chip' + (p.best[g.id] ? ' gold' : '') + '">' + esc(g.name) + ': ' + (p.best[g.id] ? esc(C.formatResultValue(g.mode, p.best[g.id], g.mode === 'score')) : 'none') + '</span>';
+    }).join('');
+    appEl.innerHTML = '<a class="back-link" href="#/friends">← Friends</a>' +
+      '<div class="panel"><div class="profile-big public-profile"><div class="profile-avatar look-' + esc(p.equipped.look) + '">' + petAvatarFor(p) + '</div>' +
+      '<div><div class="kicker">Blinker Checkpoint profile</div><h2>' + esc(p.name) + '</h2><div class="chips"><span class="chip cy">@' + esc(p.handle) + '</span><span class="chip">' + p.friendCount + (p.friendCount === 1 ? ' friend' : ' friends') + '</span><span class="chip gold">✦ ' + C.formatTokens(p.tokens) + ' tokens</span></div></div></div>' +
+      '<div class="btn-row" id="userActions">' + userActionHtml(p) + '</div>' +
+      '<p class="scroll-note">Read only. You can see what @' + esc(p.handle) + ' owns, their pets and best times.</p></div>' +
+      '<div class="section-head"><h2>Numbers</h2><span class="small">Challenge record</span></div>' +
+      '<div class="stats-grid"><div class="stat"><b>' + p.stats.wins + '</b><span>Wins</span></div><div class="stat"><b>' + p.stats.duels + '</b><span>Duels</span></div><div class="stat"><b>' + p.stats.runs + '</b><span>Runs</span></div></div>' +
+      '<div class="section-head"><h2>Arcade bests</h2><span class="small">Best scores and times</span></div><div class="chips">' + bests + '</div>' +
+      '<div class="section-head"><h2>Pets and slots</h2><span class="small">' + Object.keys(p.pets.owned).length + ' of ' + C.PETS.length + ' owned</span></div>' +
+      '<div class="pet-slots">' + slotRows + '</div>' +
+      '<div class="pet-grid">' + petCards + '</div>' +
+      '<div class="section-head"><h2>Owned</h2><span class="small">From the shop</span></div><div class="chips">' + ownedHtml + '</div>';
+    var add = $('[data-add-user]', appEl);
+    if (add) add.addEventListener('click', function () {
+      B.requestFriend(add.getAttribute('data-add-user')).then(function (res) {
+        if (!res.ok) { toast(res.error || 'Could not send that request.'); return; }
+        setAuthFrom(res); render(); toast('Friend request sent to @' + p.handle + '.');
+      });
+    });
+  }
+  function renderUser(route, token) {
+    appEl.innerHTML = '<a class="back-link" href="#/friends">← Friends</a>' +
+      '<div class="panel"><p class="small muted">Loading profile...</p></div>';
+    if (!B) { appEl.innerHTML = '<a class="back-link" href="#/friends">← Friends</a><div class="panel"><p class="small muted">' + esc(loginNote()) + '</p></div>'; return; }
+    B.profile(route.param).then(function (res) {
+      if (token !== view.token) return;
+      if (!res.ok) {
+        appEl.innerHTML = '<a class="back-link" href="#/friends">← Friends</a>' +
+          '<div class="page-head"><div class="kicker">Blinker Checkpoint profile</div><h1>Profile not found.</h1><p>' + esc(res.error || 'That profile could not load.') + '</p></div>' +
+          '<div class="panel"><p class="small muted">' + esc(loginNote()) + '</p><div class="btn-row"><a class="btn primary small" href="#/login">Log in</a></div></div>';
+        return;
+      }
+      renderUserProfile(res.profile);
+      bindFriendButtons();
     });
   }
 
@@ -1228,11 +2738,15 @@
     Object.keys(outSubs).forEach(function (id) { try { outSubs[id](); } catch (e) {} });
   });
 
-  updateShell(); startBackground();
+  updateShell(); initFab(); startBackground();
   if (!location.hash) history.replaceState(null, '', location.pathname + location.search + '#/home');
   if (loadInfo.corrupt) toast('Save could not be read. A backup was kept and a fresh save started.');
   else if (memoryOnly) toast('This browser blocks local storage. Progress will be lost on refresh.');
   if (loadInfo.fresh || loadInfo.corrupt) C.saveState(store, state);
   render();
-  setTimeout(checkWaitingAbacus, 500);
+  initAuth().then(function () {
+    updateShell();
+    render();
+    setTimeout(checkWaitingAbacus, 500);
+  });
 })();

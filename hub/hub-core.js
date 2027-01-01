@@ -14,7 +14,7 @@
 
   var GAMES = [
     { id: 'egg', name: 'Egg Sprint', blurb: 'Hover or hold the egg. Buy upgrades. Most coins in 45 seconds wins.', length: '45 s', mode: 'score', duration: 45000, maxRes: 1000000000, price: 0, accent: '#ffc072' },
-    { id: 'beat', name: 'Beat Blink', blurb: 'Tap when the spark reaches the ring. Sixteen beats. Steady hands win.', length: 'about 38 s', mode: 'score', duration: 40000, maxRes: 1600, price: 0, accent: '#8af7ff' },
+    { id: 'beat', name: 'Beat Blink', blurb: 'Four lanes, falling notes and five short songs. Hit the notes on the beat. Rebinds and touch taps welcome.', length: '10 to 15 s', mode: 'score', duration: 15000, maxRes: 1600, price: 0, accent: '#8af7ff' },
     { id: 'wisp', name: 'Wisp Catch', blurb: 'Tap drifting wisps before they fade. Gold ones are worth five.', length: '30 s', mode: 'score', duration: 30000, maxRes: 500, price: 0, accent: '#b79bff' },
     { id: 'frog', name: 'Frog & Palette', blurb: 'Catch fireflies and paint Catnap with one frog or two on this screen. Fastest finish wins.', length: '16 drops', mode: 'time', duration: 0, maxRes: MAX_RES, price: 0, accent: '#8affc1' },
     { id: 'echo', name: 'Echo', blurb: 'Watch the pads, repeat the growing echo. Three lives, eight rounds.', length: 'about 65 s', mode: 'score', duration: 90000, maxRes: 2000, price: 180, accent: '#ff9ecb' }
@@ -25,7 +25,7 @@
     { id: 'jacks10', name: '10 jumping jacks', text: 'Do 10 jumping jacks before the blinker.', mode: 'time', price: 0, accent: '#8af7ff', stakePhrase: 'does 10 jumping jacks' },
     { id: 'hold5', name: 'Hold it up 5 s', text: 'Hold the blinker up for 5 seconds, then blink.', mode: 'hold', min: 5000, price: 0, accent: '#ff9ecb', stakePhrase: 'holds the blinker up for 5 seconds' },
     { id: 'balance10', name: 'Balance 10 s', text: 'Balance on one leg for 10 seconds, then blink.', mode: 'hold', min: 10000, price: 0, accent: '#b79bff', stakePhrase: 'balances on one leg for 10 seconds' },
-    { id: 'calf10', name: '10 calf raises', text: 'Do 10 calf raises before the blinker.', mode: 'time', price: 0, accent: '#8affc1', stakePhrase: 'does 10 calf raises' },
+    { id: 'pushups5', name: '5 push ups', text: 'Do 5 push ups before the blinker.', mode: 'time', price: 0, accent: '#ffd661', stakePhrase: 'does 5 push ups' },
     { id: 'lunges10', name: '10 lunges', text: 'Do 10 lunges, 5 on each leg, before the blinker.', mode: 'time', price: 70, accent: '#ffb39b', stakePhrase: 'does 10 lunges, 5 on each leg' },
     { id: 'wallsit20', name: 'Wall sit 20 s', text: 'Wall sit for 20 seconds, then blink.', mode: 'hold', min: 20000, price: 90, accent: '#ffd661', stakePhrase: 'does a 20 second wall sit' },
     { id: 'march20', name: '20 march steps', text: 'Do 20 marching steps before the blinker.', mode: 'time', price: 110, accent: '#c4a0ff', stakePhrase: 'does 20 marching steps' }
@@ -35,19 +35,20 @@
     { id: 'first', label: 'Loser hits their blinker first', clause: 'hits the blinker first.' },
     { id: 'squats5', label: 'Loser does 5 squats before their blinker' },
     { id: 'jacks10', label: 'Loser does 10 jumping jacks before their blinker' },
+    { id: 'pushups5', label: 'Loser does 5 push ups before their blinker' },
     { id: 'hold5', label: 'Loser holds the blinker up for 5 seconds' },
     { id: 'wheel', label: 'Wheel picks the loser\'s dare' }
   ];
 
   var THEMES = [
-    { id: 'midnight', name: 'Midnight', price: 0, desc: 'The original deep blue night.' },
-    { id: 'sunset', name: 'Sunset', price: 0, desc: 'Warm rose and amber on a dark room.' },
-    { id: 'forest', name: 'Forest', price: 0, desc: 'Deep green and mint glow.' },
-    { id: 'arcade', name: 'Arcade', price: 0, desc: 'Dark violet with bright cabinet colors.' },
-    { id: 'ember', name: 'Ember', price: 60, desc: 'Copper, peach and low firelight.' },
-    { id: 'tide', name: 'Tide', price: 80, desc: 'Dark teal with sea-glass light.' },
-    { id: 'heather', name: 'Heather', price: 100, desc: 'Blackberry and soft lilac.' },
-    { id: 'gilded', name: 'Gilded', price: 140, desc: 'Near-black with old gold.' }
+    { id: 'midnight', name: 'Midnight', price: 0, rarity: 'common', desc: 'The original deep blue night.' },
+    { id: 'sunset', name: 'Sunset', price: 0, rarity: 'common', desc: 'Warm rose and amber on a dark room.' },
+    { id: 'forest', name: 'Forest', price: 0, rarity: 'common', desc: 'Deep green and mint glow.' },
+    { id: 'arcade', name: 'Arcade', price: 0, rarity: 'common', desc: 'Dark violet with bright cabinet colors.' },
+    { id: 'ember', name: 'Ember', price: 60, rarity: 'common', desc: 'Copper, peach and low firelight.' },
+    { id: 'tide', name: 'Tide', price: 80, rarity: 'rare', desc: 'Dark teal with sea-glass light.' },
+    { id: 'heather', name: 'Heather', price: 100, rarity: 'rare', desc: 'Blackberry and soft lilac.' },
+    { id: 'gilded', name: 'Gilded', price: 140, rarity: 'legendary', desc: 'Near-black with old gold.' }
   ];
 
   var LOOKS = [
@@ -64,6 +65,46 @@
     { id: 'heart', name: 'Ember Heart', price: 55, desc: 'A warm pink heart pin.' },
     { id: 'crown', name: 'Gold Crown', price: 90, desc: 'For the person with the most bragging rights.' }
   ];
+
+  var BACKGROUNDS = [
+    { id: 'night', name: 'Night Stars', price: 0, rarity: 'common', desc: 'The default dark sky with drifting stars.' },
+    { id: 'emberhaze', name: 'Ember Haze', price: 60, rarity: 'common', desc: 'Warm copper glow behind the dark sky.' },
+    { id: 'aurora', name: 'Aurora Veil', price: 80, rarity: 'rare', desc: 'Slow ribbons of violet and teal light.' },
+    { id: 'tideglass', name: 'Tide Glass', price: 120, rarity: 'epic', desc: 'Deep ocean glow with glassy blue light.' }
+  ];
+
+  var EGG_THEMES = [
+    { id: 'sunny', name: 'Sunny Shell', price: 0, rarity: 'common', desc: 'The classic warm golden egg.' },
+    { id: 'mint', name: 'Mint Shell', price: 60, rarity: 'rare', desc: 'Cool sea-glass green shell.' },
+    { id: 'ember', name: 'Ember Shell', price: 100, rarity: 'epic', desc: 'Dark fire shell with a hot glow.' }
+  ];
+
+  var EGG_HATS = [
+    { id: 'none', name: 'No hat', price: 0, rarity: 'common', desc: 'Keep the egg plain.' },
+    { id: 'bow', name: 'Blink Bow', price: 40, rarity: 'common', desc: 'A small pink bow on top.' },
+    { id: 'crown', name: 'Egg Crown', price: 80, rarity: 'rare', desc: 'A tiny gold crown for a very good egg.' },
+    { id: 'halo', name: 'Golden Halo', price: 120, rarity: 'legendary', desc: 'A glowing ring above the shell.' }
+  ];
+
+  var GAME_THEMES = [
+    { id: 'egg-sunny', game: 'egg', name: 'Sunny Shell', price: 0, rarity: 'common', desc: 'Default Egg Sprint look.' },
+    { id: 'egg-ember', game: 'egg', name: 'Ember Hatch', price: 70, rarity: 'common', desc: 'Warm orange lights in Egg Sprint.' },
+    { id: 'egg-royal', game: 'egg', name: 'Royal Hatch', price: 110, rarity: 'epic', desc: 'Amethyst and gold Egg Sprint.' },
+    { id: 'beat-neon', game: 'beat', name: 'Neon Grid', price: 0, rarity: 'common', desc: 'Default Beat Blink look.' },
+    { id: 'beat-violet', game: 'beat', name: 'Violet Pulse', price: 80, rarity: 'rare', desc: 'Purple lanes and pink notes.' },
+    { id: 'beat-synth', game: 'beat', name: 'Synth Sunset', price: 110, rarity: 'epic', desc: 'Hot orange and magenta lanes.' },
+    { id: 'wisp-moon', game: 'wisp', name: 'Moon Wisps', price: 0, rarity: 'common', desc: 'Default Wisp Catch look.' },
+    { id: 'wisp-forest', game: 'wisp', name: 'Forest Wisps', price: 70, rarity: 'common', desc: 'Mint fireflies in a dark green night.' },
+    { id: 'wisp-rose', game: 'wisp', name: 'Rose Wisps', price: 90, rarity: 'rare', desc: 'Pink and violet twilight.' },
+    { id: 'frog-pond', game: 'frog', name: 'Pond Blue', price: 0, rarity: 'common', desc: 'Default Frog & Palette look.' },
+    { id: 'frog-sunset', game: 'frog', name: 'Sunset Pond', price: 70, rarity: 'common', desc: 'Warm dusk around the pond.' },
+    { id: 'frog-mint', game: 'frog', name: 'Mint Marsh', price: 90, rarity: 'rare', desc: 'Deep green reeds and mint water.' }
+  ];
+  var GAME_THEME_GAMES = ['egg', 'beat', 'wisp', 'frog'];
+  var DEFAULT_GAME_THEMES = { egg: 'egg-sunny', beat: 'beat-neon', wisp: 'wisp-moon', frog: 'frog-pond' };
+  var LOOT_BOX = { price: 100, refunds: { common: 15, rare: 30, epic: 55, legendary: 80 } };
+  var MAX_AVATAR_BYTES = 200 * 1024;
+  var DEFAULT_FAB = { x: 14, y: 84 };
 
   var PET_RARITIES = [
     { id: 'common', name: 'Common', odds: 0.55, color: '#b8b6cc' },
@@ -100,8 +141,25 @@
     { id: 'duelist', name: 'Duelist', desc: 'Win five challenges.', icon: 'swords' }
   ];
 
+  /* Short original 4K chiptune charts. No copyrighted audio: the notes and melodies are made in code. */
+  var BEAT_NOTES = 40;
+  var BEAT_LEADIN = 1400;
+  var BEAT_ENDPAD = 900;
+  var BEAT_DEFAULT_KEYS = ['d', 'f', 'j', 'k'];
+  var BEAT_WINDOWS = { perfect: 60, great: 110, good: 160, miss: 160 };
+  var BEAT_POINTS = { perfect: 40, great: 25, good: 10, miss: 0 };
+  var BEAT_ACC = { perfect: 100, great: 70, good: 40, miss: 0 };
+  var BEAT_SONGS = [
+    { id: 'blinkmas', title: 'We Wish You a Merry Blinkmas', bpm: 138, pattern: '0123210301232102012103210123210210123210', melody: [76, 79, 84, 79, 76, 72, 74, 76, 79, 81, 79, 76, 74, 72, 74, 79], bass: [48, 48, 45, 43, 48, 48, 41, 43] },
+    { id: 'jingle', title: 'Jingle Blinks', bpm: 146, pattern: '0011223322103321011223322101123232100123', melody: [72, 76, 79, 76, 72, 74, 76, 79, 81, 84, 81, 79, 76, 74, 72, 74], bass: [48, 43, 45, 41, 48, 43, 45, 41] },
+    { id: 'silent', title: 'Silent Blink', bpm: 96, pattern: '0123321001122103022113320123321010232301', melody: [69, 72, 76, 81, 76, 72, 69, 71, 74, 79, 74, 71, 69, 72, 76, 79], bass: [45, 45, 41, 40, 45, 45, 41, 38] },
+    { id: 'sleigh', title: 'Sleigh Bells Blink', bpm: 126, pattern: '0312203113200213301223011230032121033012', melody: [79, 76, 72, 76, 79, 84, 81, 79, 76, 74, 72, 74, 76, 79, 76, 72], bass: [43, 43, 48, 43, 45, 45, 41, 43] },
+    { id: 'pudding', title: 'Figgy Blink Pudding', bpm: 112, pattern: '0102121323032101021213232010123201213210', melody: [74, 77, 81, 77, 74, 72, 69, 72, 74, 77, 79, 81, 79, 77, 74, 72], bass: [50, 50, 45, 47, 50, 50, 43, 45] }
+  ];
   var DARE_BY_ID = {};
   DARES.forEach(function (d) { DARE_BY_ID[d.id] = d; });
+  var BEAT_SONG_BY_ID = {};
+  BEAT_SONGS.forEach(function (s) { BEAT_SONG_BY_ID[s.id] = s; });
   var GAME_BY_ID = {};
   GAMES.forEach(function (g) { GAME_BY_ID[g.id] = g; });
   var STAKE_BY_ID = {};
@@ -112,6 +170,14 @@
   LOOKS.forEach(function (l) { LOOK_BY_ID[l.id] = l; });
   var PIN_BY_ID = {};
   PINS.forEach(function (p) { PIN_BY_ID[p.id] = p; });
+  var BACKGROUND_BY_ID = {};
+  BACKGROUNDS.forEach(function (b) { BACKGROUND_BY_ID[b.id] = b; });
+  var EGG_THEME_BY_ID = {};
+  EGG_THEMES.forEach(function (t) { EGG_THEME_BY_ID[t.id] = t; });
+  var EGG_HAT_BY_ID = {};
+  EGG_HATS.forEach(function (h) { EGG_HAT_BY_ID[h.id] = h; });
+  var GAME_THEME_BY_ID = {};
+  GAME_THEMES.forEach(function (t) { GAME_THEME_BY_ID[t.id] = t; });
   var BADGE_BY_ID = {};
   BADGES.forEach(function (b) { BADGE_BY_ID[b.id] = b; });
   var PET_BY_ID = {};
@@ -144,6 +210,10 @@
     if (kind === 'theme') return 'theme:' + id;
     if (kind === 'look') return 'look:' + id;
     if (kind === 'pin') return 'pin:' + id;
+    if (kind === 'background') return 'background:' + id;
+    if (kind === 'gameTheme') return 'gameTheme:' + id;
+    if (kind === 'eggTheme') return 'eggTheme:' + id;
+    if (kind === 'eggHat') return 'eggHat:' + id;
     if (kind === 'dare') return 'dare:' + id;
     if (kind === 'game') return 'game:' + id;
     return '';
@@ -152,6 +222,8 @@
   function findItem(itemId) {
     var p = String(itemId || '').split(':');
     var list = p[0] === 'theme' ? THEMES : p[0] === 'look' ? LOOKS : p[0] === 'pin' ? PINS :
+      p[0] === 'background' ? BACKGROUNDS : p[0] === 'gameTheme' ? GAME_THEMES :
+      p[0] === 'eggTheme' ? EGG_THEMES : p[0] === 'eggHat' ? EGG_HATS :
       p[0] === 'dare' ? DARES : p[0] === 'game' ? GAMES : null;
     if (!list) return null;
     for (var i = 0; i < list.length; i++) {
@@ -164,6 +236,23 @@
 
   function defaultPets() {
     return { seed: 0, owned: {}, equipped: { companion: '', hat: '', pfp: '' }, freeDay: '', pulls: 0 };
+  }
+
+  function defaultLootBox() {
+    return { seed: 0, pulls: 0 };
+  }
+
+  function defaultCosmetics() {
+    return { background: 'night', eggTheme: 'sunny', eggHat: 'none', gameThemes: { egg: 'egg-sunny', beat: 'beat-neon', wisp: 'wisp-moon', frog: 'frog-pond' } };
+  }
+
+  function mergeLootBox(raw) {
+    var out = defaultLootBox();
+    if (!isObject(raw)) { out.seed = newSeed32(); return out; }
+    var seed = Math.floor(Number(raw.seed));
+    out.seed = (isFinite(seed) && seed > 0 && seed <= 4294967295) ? seed : newSeed32();
+    out.pulls = Math.max(0, Math.floor(Number(raw.pulls) || 0));
+    return out;
   }
 
   function newSeed32() {
@@ -201,14 +290,18 @@
       tokens: 0,
       owned: [],
       equipped: { theme: 'midnight', look: 'classic', pin: 'none' },
+      cosmetics: defaultCosmetics(),
       pets: defaultPets(),
+      lootBox: defaultLootBox(),
       best: { egg: 0, beat: 0, wisp: 0, frog: 0, echo: 0 },
+      beatBest: {},
+      beatKeys: BEAT_DEFAULT_KEYS.slice(),
       stats: { runs: 0, dareRuns: 0, goldenEggs: 0, duels: 0, wins: 0, losses: 0, draws: 0, challengesSent: 0 },
       badges: [],
       ledger: {},
       outgoing: {},
       incoming: {},
-      ui: { sound: false }
+      ui: { sound: false, youBtn: null }
     };
   }
 
@@ -228,6 +321,18 @@
     out.equipped = Object.assign({}, base.equipped, isObject(raw.equipped) ? raw.equipped : {});
     out.best = Object.assign({}, base.best, isObject(raw.best) ? raw.best : {});
     GAMES.forEach(function (g) { out.best[g.id] = Math.max(0, Math.floor(Number(out.best[g.id]) || 0)); });
+    out.beatBest = {};
+    if (isObject(raw.beatBest)) {
+      BEAT_SONGS.forEach(function (song) {
+        var v = Math.max(0, Math.floor(Number(raw.beatBest[song.id]) || 0));
+        if (v > 0) out.beatBest[song.id] = Math.min(1600, v);
+      });
+    }
+    var keySrc = Array.isArray(raw.beatKeys) ? raw.beatKeys : [];
+    out.beatKeys = BEAT_DEFAULT_KEYS.map(function (def, i) {
+      var k = typeof keySrc[i] === 'string' ? keySrc[i].trim().toLowerCase().slice(0, 12) : '';
+      return k || def;
+    });
     out.stats = Object.assign({}, base.stats, isObject(raw.stats) ? raw.stats : {});
     Object.keys(base.stats).forEach(function (s) { out.stats[s] = Math.max(0, Math.floor(Number(out.stats[s]) || 0)); });
     out.ui = Object.assign({}, base.ui, isObject(raw.ui) ? raw.ui : {});
@@ -241,7 +346,27 @@
     if (!THEME_BY_ID[out.equipped.theme] || !itemOwned(out, 'theme:' + out.equipped.theme)) out.equipped.theme = 'midnight';
     if (!LOOK_BY_ID[out.equipped.look] || !itemOwned(out, 'look:' + out.equipped.look)) out.equipped.look = 'classic';
     if (!PIN_BY_ID[out.equipped.pin] || !itemOwned(out, 'pin:' + out.equipped.pin)) out.equipped.pin = 'none';
+    var cosm = Object.assign({}, defaultCosmetics(), isObject(raw.cosmetics) ? raw.cosmetics : {});
+    if (!BACKGROUND_BY_ID[cosm.background] || !itemOwned(out, 'background:' + cosm.background)) cosm.background = 'night';
+    if (!EGG_THEME_BY_ID[cosm.eggTheme] || !itemOwned(out, 'eggTheme:' + cosm.eggTheme)) cosm.eggTheme = 'sunny';
+    if (!EGG_HAT_BY_ID[cosm.eggHat] || !itemOwned(out, 'eggHat:' + cosm.eggHat)) cosm.eggHat = 'none';
+    var gtRaw = isObject(cosm.gameThemes) ? cosm.gameThemes : {};
+    cosm.gameThemes = {};
+    GAME_THEME_GAMES.forEach(function (game) {
+      var gtid = String(gtRaw[game] || '');
+      var gt = GAME_THEME_BY_ID[gtid];
+      if (!gt || gt.game !== game || !itemOwned(out, 'gameTheme:' + gtid)) gtid = DEFAULT_GAME_THEMES[game];
+      cosm.gameThemes[game] = gtid;
+    });
+    out.cosmetics = cosm;
     out.pets = mergePets(raw.pets);
+    out.lootBox = mergeLootBox(raw.lootBox);
+    var yb = out.ui && out.ui.youBtn;
+    if (isObject(yb) && isFinite(Number(yb.x)) && isFinite(Number(yb.y))) {
+      out.ui.youBtn = { x: Math.max(0, Math.min(10000, Math.round(Number(yb.x)))), y: Math.max(0, Math.min(10000, Math.round(Number(yb.y)))) };
+    } else {
+      out.ui.youBtn = null;
+    }
     return out;
   }
 
@@ -291,9 +416,134 @@
     if (kind === 'theme' && !THEME_BY_ID[id]) return false;
     if (kind === 'look' && !LOOK_BY_ID[id]) return false;
     if (kind === 'pin' && !PIN_BY_ID[id]) return false;
+    if (kind === 'background' && !BACKGROUND_BY_ID[id]) return false;
+    if (kind === 'eggTheme' && !EGG_THEME_BY_ID[id]) return false;
+    if (kind === 'eggHat' && !EGG_HAT_BY_ID[id]) return false;
+    if (kind === 'gameTheme') {
+      var gt = GAME_THEME_BY_ID[id];
+      if (!gt) return false;
+      if (!itemOwned(state, itemIdFor(kind, id))) return false;
+      if (!isObject(state.cosmetics)) state.cosmetics = defaultCosmetics();
+      if (!isObject(state.cosmetics.gameThemes)) state.cosmetics.gameThemes = {};
+      state.cosmetics.gameThemes[gt.game] = id;
+      return true;
+    }
+    if (kind === 'background' || kind === 'eggTheme' || kind === 'eggHat') {
+      if (!itemOwned(state, itemIdFor(kind, id))) return false;
+      if (!isObject(state.cosmetics)) state.cosmetics = defaultCosmetics();
+      state.cosmetics[kind] = id;
+      return true;
+    }
+    if (kind !== 'theme' && kind !== 'look' && kind !== 'pin') return false;
     if (!itemOwned(state, itemIdFor(kind, id))) return false;
     state.equipped[kind] = id;
     return true;
+  }
+
+  var DEFAULT_EQUIPPED = { theme: 'midnight', look: 'classic', pin: 'none' };
+  var DEFAULT_COSMETIC_SLOTS = { background: 'night', eggTheme: 'sunny', eggHat: 'none' };
+  function unequip(state, kind, id) {
+    if (!state) return false;
+    if (kind === 'gameTheme') {
+      var gt = GAME_THEME_BY_ID[id];
+      if (!gt || !isObject(state.cosmetics)) return false;
+      if (!isObject(state.cosmetics.gameThemes)) state.cosmetics.gameThemes = {};
+      if (state.cosmetics.gameThemes[gt.game] !== id) return false;
+      state.cosmetics.gameThemes[gt.game] = DEFAULT_GAME_THEMES[gt.game];
+      return true;
+    }
+    if (DEFAULT_COSMETIC_SLOTS[kind]) {
+      if (!isObject(state.cosmetics)) return false;
+      if (state.cosmetics[kind] === DEFAULT_COSMETIC_SLOTS[kind]) return false;
+      state.cosmetics[kind] = DEFAULT_COSMETIC_SLOTS[kind];
+      return true;
+    }
+    if (!DEFAULT_EQUIPPED[kind] || !isObject(state.equipped)) return false;
+    if (state.equipped[kind] === DEFAULT_EQUIPPED[kind]) return false;
+    state.equipped[kind] = DEFAULT_EQUIPPED[kind];
+    return true;
+  }
+
+  function rarityOf(kind, item) {
+    if (item && item.rarity) return item.rarity;
+    if (!item || Number(item.price) === 0) return 'common';
+    if (Number(item.price) >= 100) return 'epic';
+    if (Number(item.price) >= 60) return 'rare';
+    return 'common';
+  }
+
+  function lootPool() {
+    var out = [];
+    function add(kind, list) {
+      list.forEach(function (it) {
+        if (!(Number(it.price) > 0)) return;
+        var rarity = rarityOf(kind, it);
+        out.push({ kind: kind, id: it.id, itemId: itemIdFor(kind, it.id), name: it.name, desc: it.desc || '', rarity: rarity, price: Number(it.price) || 0, game: it.game || '', item: it });
+      });
+    }
+    add('theme', THEMES);
+    add('background', BACKGROUNDS);
+    add('gameTheme', GAME_THEMES);
+    add('eggTheme', EGG_THEMES);
+    add('eggHat', EGG_HATS);
+    return out;
+  }
+
+  function lootOdds() {
+    var pool = lootPool();
+    return PET_RARITIES.map(function (r) {
+      var items = pool.filter(function (x) { return x.rarity === r.id; });
+      return {
+        id: r.id, name: r.name, odds: r.odds, color: r.color, count: items.length,
+        items: items.map(function (x) { return { kind: x.kind, id: x.id, itemId: x.itemId, name: x.name, odds: items.length ? r.odds / items.length : 0 }; })
+      };
+    });
+  }
+
+  function pullLootBox(state, opts) {
+    opts = opts || {};
+    if (!state.lootBox || !isObject(state.lootBox)) state.lootBox = mergeLootBox(null);
+    var cost = LOOT_BOX.price;
+    if (state.tokens < cost) return { ok: false, reason: 'tokens', missing: cost - state.tokens, cost: cost };
+    if (!state.lootBox.seed) state.lootBox.seed = newSeed32();
+    var rng = mulberry32(state.lootBox.seed);
+    var rarity = pickPetRarity(rng);
+    var list = lootPool().filter(function (x) { return x.rarity === rarity.id; });
+    if (!list.length) list = lootPool();
+    var pick = list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+    state.tokens -= cost;
+    var duplicate = itemOwned(state, pick.itemId);
+    var refund = 0;
+    if (!duplicate) {
+      if (!Array.isArray(state.owned)) state.owned = [];
+      state.owned.push(pick.itemId);
+    } else {
+      refund = LOOT_BOX.refunds[rarity.id] || 0;
+      state.tokens += refund;
+    }
+    state.lootBox.pulls += 1;
+    state.lootBox.seed = Math.floor(rng() * 4294967296) >>> 0 || newSeed32();
+    return { ok: true, item: pick, rarity: rarity.id, duplicate: duplicate, isNew: !duplicate, refund: refund, cost: cost, tokens: state.tokens };
+  }
+
+  function checkAvatarDataUrl(value) {
+    if (typeof value !== 'string' || !/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) {
+      return { ok: false, error: 'Photo must be a PNG, JPG or WebP image.', bytes: 0 };
+    }
+    var b64 = value.slice(value.indexOf(',') + 1);
+    var pad = /=+$/.test(b64) ? (b64.match(/=+$/) || [''])[0].length : 0;
+    var bytes = Math.floor(b64.length * 3 / 4) - pad;
+    if (bytes > MAX_AVATAR_BYTES) return { ok: false, error: 'Photo is too large. Keep it under 200 KB.', bytes: bytes, max: MAX_AVATAR_BYTES };
+    return { ok: true, bytes: bytes };
+  }
+
+  function clampFabPos(pos, viewW, viewH, size) {
+    var s = Math.max(24, Number(size) || 56);
+    var w = Math.max(s, Number(viewW) || 390);
+    var h = Math.max(s, Number(viewH) || 844);
+    var x = pos && isFinite(Number(pos.x)) ? Number(pos.x) : DEFAULT_FAB.x;
+    var y = pos && isFinite(Number(pos.y)) ? Number(pos.y) : DEFAULT_FAB.y;
+    return { x: Math.max(0, Math.min(Math.round(w - s), Math.round(x))), y: Math.max(0, Math.min(Math.round(h - s), Math.round(y))) };
   }
 
   function gachaOdds() {
@@ -482,6 +732,68 @@
     return Math.floor(Math.random() * n);
   }
 
+  function beatChart(songId) {
+    var song = BEAT_SONG_BY_ID[songId];
+    if (!song) return null;
+    var stepMs = 30000 / song.bpm;
+    var notes = [];
+    for (var i = 0; i < BEAT_NOTES; i++) {
+      var lane = parseInt(song.pattern.charAt(i), 10);
+      notes.push({ i: i, lane: isInt(lane) && lane >= 0 && lane <= 3 ? lane : i % 4, timeMs: BEAT_LEADIN + i * stepMs });
+    }
+    var durationMs = Math.round(BEAT_LEADIN + (BEAT_NOTES - 1) * stepMs + BEAT_ENDPAD);
+    return { song: song, notes: notes, stepMs: stepMs, durationMs: durationMs, total: BEAT_NOTES, maxScore: BEAT_NOTES * BEAT_POINTS.perfect };
+  }
+
+  function beatJudge(deltaMs) {
+    var a = Math.abs(Number(deltaMs));
+    if (!isFinite(a)) return null;
+    if (a <= BEAT_WINDOWS.perfect) return { grade: 'perfect', points: BEAT_POINTS.perfect, accuracy: BEAT_ACC.perfect };
+    if (a <= BEAT_WINDOWS.great) return { grade: 'great', points: BEAT_POINTS.great, accuracy: BEAT_ACC.great };
+    if (a <= BEAT_WINDOWS.good) return { grade: 'good', points: BEAT_POINTS.good, accuracy: BEAT_ACC.good };
+    return null;
+  }
+
+  function beatScore(judgments) {
+    var counts = { perfect: 0, great: 0, good: 0, miss: 0 };
+    var score = 0, combo = 0, maxCombo = 0, accSum = 0, total = 0;
+    (judgments || []).forEach(function (j) {
+      var g = typeof j === 'string' ? j : (j && j.grade);
+      if (g !== 'perfect' && g !== 'great' && g !== 'good' && g !== 'miss') return;
+      counts[g]++;
+      total++;
+      score += BEAT_POINTS[g];
+      accSum += BEAT_ACC[g];
+      if (g === 'miss') combo = 0;
+      else { combo++; if (combo > maxCombo) maxCombo = combo; }
+    });
+    var accuracy = total ? Math.round((accSum / total) * 10) / 10 : 0;
+    return { score: score, accuracy: accuracy, combo: maxCombo, maxCombo: maxCombo, counts: counts, hits: total - counts.miss, misses: counts.miss };
+  }
+
+  function beatBestUpdate(state, songId, score) {
+    if (!BEAT_SONG_BY_ID[songId] || !state) return { ok: false, newBest: false, best: 0 };
+    if (!isObject(state.beatBest)) state.beatBest = {};
+    var val = clampInt(score, 0, 1600, 0);
+    var prev = Math.max(0, Math.floor(Number(state.beatBest[songId]) || 0));
+    if (val > prev) { state.beatBest[songId] = val; return { ok: true, newBest: true, best: val, prev: prev }; }
+    return { ok: true, newBest: false, best: prev, prev: prev };
+  }
+
+  /* Tap once to start a hold dare timer, tap again to stop it. Pure state step for tests. */
+  function dareTapAction(dare, tapState, clockMs) {
+    var now = Math.max(0, Number(clockMs) || 0);
+    if (!dare) return { action: 'none', running: false, startedAt: 0, elapsedMs: 0 };
+    if (dare.mode !== 'hold') return { action: 'stop', running: false, startedAt: 0, elapsedMs: Math.floor(now) };
+    if (!tapState || !tapState.running) {
+      return { action: 'start', running: true, startedAt: now, elapsedMs: 0 };
+    }
+    var held = Math.max(0, Math.floor(now - (Number(tapState.startedAt) || 0)));
+    if (held < dare.min) return { action: 'early', running: false, startedAt: 0, elapsedMs: held, min: dare.min };
+    if (held > MAX_RES) return { action: 'long', running: false, startedAt: 0, elapsedMs: held, min: dare.min };
+    return { action: 'finish', running: false, startedAt: 0, elapsedMs: held, min: dare.min };
+  }
+
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -616,7 +928,17 @@
     try { parts = parts.map(function (p) { return decodeURIComponent(p); }); } catch (e) { return { name: 'home' }; }
     if (!parts.length || parts[0] === 'home') return { name: 'home' };
     if (parts[0] === 'checkpoint') return { name: 'checkpoint' };
-    if (parts[0] === 'arcade') return parts[1] ? { name: 'game', param: parts[1] } : { name: 'arcade' };
+    if (parts[0] === 'arcade') {
+      if (!parts[1]) return { name: 'arcade' };
+      var gameRoute = { name: 'game', param: parts[1] };
+      var qi = String(hash || '').indexOf('?');
+      if (qi >= 0) {
+        var q = {};
+        new URLSearchParams(String(hash).slice(qi + 1)).forEach(function (v, k) { q[k] = v; });
+        gameRoute.query = q;
+      }
+      return gameRoute;
+    }
     if (parts[0] === 'challenges') {
       if (parts[1] === 'new') {
         if ((parts[2] === 'game' || parts[2] === 'dare') && parts[3]) return { name: 'compose', kind: parts[2], param: parts[3] };
@@ -630,6 +952,9 @@
     if (parts[0] === 'upgrades') return { name: 'upgrades' };
     if (parts[0] === 'gacha') return { name: 'gacha' };
     if (parts[0] === 'you') return { name: 'you' };
+    if (parts[0] === 'login') return { name: 'login' };
+    if (parts[0] === 'friends') return { name: 'friends' };
+    if (parts[0] === 'u' && parts[1]) return { name: 'user', param: parts[1] };
     return { name: 'home', unknown: true };
   }
 
@@ -830,12 +1155,20 @@
   return {
     VERSION: VERSION, STORE_KEY: STORE_KEY, STORE_BACKUP: STORE_BACKUP, MAX_RES: MAX_RES, MIN_TIME: MIN_TIME,
     GAMES: GAMES, DARES: DARES, STAKES: STAKES, THEMES: THEMES, LOOKS: LOOKS, PINS: PINS, BADGES: BADGES,
+    BACKGROUNDS: BACKGROUNDS, EGG_THEMES: EGG_THEMES, EGG_HATS: EGG_HATS, GAME_THEMES: GAME_THEMES, GAME_THEME_GAMES: GAME_THEME_GAMES,
+    DEFAULT_GAME_THEMES: DEFAULT_GAME_THEMES, LOOT_BOX: LOOT_BOX, MAX_AVATAR_BYTES: MAX_AVATAR_BYTES, DEFAULT_FAB: DEFAULT_FAB,
+    BEAT_SONGS: BEAT_SONGS, BEAT_SONG_BY_ID: BEAT_SONG_BY_ID, BEAT_WINDOWS: BEAT_WINDOWS, BEAT_POINTS: BEAT_POINTS,
+    BEAT_NOTES: BEAT_NOTES, BEAT_DEFAULT_KEYS: BEAT_DEFAULT_KEYS, beatChart: beatChart, beatJudge: beatJudge, beatScore: beatScore, beatBestUpdate: beatBestUpdate,
+    dareTapAction: dareTapAction,
     PET_RARITIES: PET_RARITIES, PET_SLOTS: PET_SLOTS, PETS: PETS, GACHA: GACHA,
     GAME_BY_ID: GAME_BY_ID, DARE_BY_ID: DARE_BY_ID, STAKE_BY_ID: STAKE_BY_ID, THEME_BY_ID: THEME_BY_ID,
     LOOK_BY_ID: LOOK_BY_ID, PIN_BY_ID: PIN_BY_ID, BADGE_BY_ID: BADGE_BY_ID,
+    BACKGROUND_BY_ID: BACKGROUND_BY_ID, EGG_THEME_BY_ID: EGG_THEME_BY_ID, EGG_HAT_BY_ID: EGG_HAT_BY_ID, GAME_THEME_BY_ID: GAME_THEME_BY_ID,
     PET_BY_ID: PET_BY_ID, PET_RARITY_BY_ID: PET_RARITY_BY_ID, PET_SLOT_BY_ID: PET_SLOT_BY_ID,
     defaultPets: defaultPets, mergePets: mergePets, gachaOdds: gachaOdds, petFreeAvailable: petFreeAvailable,
-    pullGacha: pullGacha, equipPet: equipPet,
+    pullGacha: pullGacha, equipPet: equipPet, defaultLootBox: defaultLootBox, mergeLootBox: mergeLootBox,
+    lootPool: lootPool, lootOdds: lootOdds, pullLootBox: pullLootBox, rarityOf: rarityOf, unequip: unequip,
+    checkAvatarDataUrl: checkAvatarDataUrl, clampFabPos: clampFabPos,
     cleanName: cleanName, clampInt: clampInt, isInt: isInt,
     itemIdFor: itemIdFor, findItem: findItem, itemOwned: itemOwned, buy: buy, equip: equip,
     unlockedGames: unlockedGames, unlockedDares: unlockedDares, stakeInfo: stakeInfo, stakeClause: stakeClause,

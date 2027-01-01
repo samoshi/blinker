@@ -3,7 +3,8 @@
 One small painting, **Catnap** (16 drops), for the `gate=frog` gate on the static Blinker Checkpoint hub. The guest catches fireflies on the pond with a frog and swims to the palette to paint. The painting is finished at 16 / 16 drops.
 
 - Files: `index.html` (one self-contained file, about 81 KB) and `OFL.txt` (Silkscreen font license).
-- No server, no network requests, no storage. Same folder works on GitHub Pages at `https://samoshi.github.io/blinker/frog/` and from any static host.
+- Static solo play needs no server, no network requests and no storage. The same folder works on GitHub Pages at `https://samoshi.github.io/blinker/frog/` and from any static host.
+- Live two-device co-op uses `?room=CODE` and the local Blinker Checkpoint Node server (`blinker-pages/server.mjs`, port 8793) over WebSocket. It works when the hub and frog page are served by that local server on the same network, not on static GitHub Pages.
 - Art and rules come from `firefly-pond/frog-palette.html`: same pond backdrop, frog, palette pad, Catnap sprite, 16 drops, 3 shades, firefly refill and one-drop catches.
 - Dark theme. Phone-first layout at 390x844 and a wider layout at 1440x900. Reduced motion is respected.
 - Source of record for the slice is `blinker-pages/frog/index.html`. The live co-op game in `firefly-pond` is unchanged by it.
@@ -36,14 +37,14 @@ Use `https://samoshi.github.io/blinker/frog/` as the source if the hub is on ano
 - A small strip under the title shows Player 1 and Player 2 cards with **their own stars and pet** next to the shared **Catnap drops** number. Player 2's card is dimmed until **Add a friend here** is used.
 - **Paint again** keeps both players' stars and Glowbugs. A `reset` from the hub also clears both personal star balances back to 0, so the gate starts clean.
 
-## What a remote friend can and cannot do
+## Solo, shared device and live co-op
 
-The slice is a static page with no game server. It runs only on the device that opens the hub link.
-
-- A guest plays alone with one frog.
-- A friend who is at the same device can join with **Add a friend here**. Both frogs are on one screen and share the painting and colors (local two-player).
-- A remote friend on a different device **cannot** join the same painting. Shared two-device rooms need the Firefly Pond Node server (`firefly-pond/server.js`, WebSocket on port 8787) and do not work from the static Blinker site.
-- No accounts, no saving across visits, no chat, no shop, no pet rolling, no Lulu paintings or mega paintings in this slice. The only pets are the two starters (one Glowbug per local frog) and the only stars are the personal stars shown in the strip.
+- Solo play is unchanged and works offline and from static hosting.
+- **Add a friend here** adds a second local frog on the same screen. Both frogs share the painting and colors (local two-player).
+- **Live co-op**: a room link from the local server (`/frog/?room=CODE&name=...&handle=...`) opens one WebSocket at `/ws/frog`. The local Node server holds the room, both frog positions, the flying fireflies, shared drop count (16), start time and finish. It broadcasts state about 20 times a second plus `joined`, `started`, `drop`, `finish`, `reset` and `left` events. Each device controls one frog and sees both frogs with names and handles. Drops from either frog count into the same 16. The finish is shared with one server time, and the slice sends the hub `finished` message so each player's own gate link unlocks. If a friend closes the tab, the other sees a short left notice with **Play solo**. A reconnect with the same browser-tab pid reclaims the seat during the 30 second room grace. Wrong codes and full rooms close with a clear reason. Rooms live in memory only and nothing personal is logged.
+- Without the local server (static site) the co-op buttons are disabled and the lobby says the local Blinker Checkpoint server is needed. Solo and local two-frog play still work.
+- Co-op lobby: on the Frog arcade tile, game page and Frog gate card, **Play with a friend** can create a room (4-character code plus copyable LAN link) or join with a code. Logged-in friends also see **Join** next to a friend hosting on Friends, Home and in the lobby.
+- No accounts inside this slice, no chat, no shop, no pet rolling, no Lulu paintings or mega paintings in this slice. The only pets are the two starters (one Glowbug per local frog) and the only stars are the personal stars shown in the strip.
 
 ## Messages the slice sends
 
@@ -85,7 +86,14 @@ The hub can ask the slice to start again at any time, for example when the link 
 iframe.contentWindow.postMessage({type: 'reset'}, '*');
 ```
 
-A plain string `'reset'` is also accepted. The slice accepts the message only from `window.parent`. A reset clears the painting, basket, fireflies, both frogs and both players' personal stars, sets the slice back to one frog, hides the finish card, and sends `reset` followed by `progress` with `value: 0`. The message format is unchanged. It does not reload the iframe, and the hub can ignore it when it only wants to send the reset.
+A plain string `'reset'` is also accepted. The slice accepts the message only from `window.parent`. A reset clears the painting, basket, fireflies, both frogs and both players' personal stars, sets the slice back to one frog, hides the finish card, and sends `reset` followed by `progress` with `value: 0`. The message format is unchanged. It does not reload the iframe, and the hub can ignore it when it only wants to send the reset. In live co-op the parent `reset` is ignored so the hub cannot wipe the shared room; **Paint again** and a room reset come from the server.
+
+## Co-op server endpoints (local server only)
+
+- `POST /api/frog/rooms` with `{name}` creates a room and returns `201` with a 4-character `code` (letters and digits, no ambiguous characters).
+- `GET /api/frog/rooms` lists hosting rooms for logged-in friends (host handle and at least one connected frog).
+- `GET /api/frog/rooms/<CODE>` returns the room summary or `404` with a clear message.
+- `WS /ws/frog?room=CODE&pid=...&name=...&handle=...` joins the room. The client sends `{type:'move',x,y}` (server world 320x204, shore 54) and `{type:'restart'}`. The server sends `state`, `joined`, `started`, `drop`, `finish`, `reset` and `left`. Close codes: `4004` room not found, `4002` room full, `4008` too fast.
 
 Suggested hub handling: on `started` show the game as in progress; on `progress` update any progress line; on `finished` check `msg.value.completed === true` and unlock the checkpoint, one time; on `reset` clear the hub's own gate play state if it keeps one.
 
@@ -99,6 +107,10 @@ Served from a plain static server on 127.0.0.1:8793 inside an iframe harness, in
 - Start, finish and phone screenshots were viewed.
 
 Timed runs used scripted clicks; real human play time was not measured. A remote friend still cannot join the static slice.
+
+## Co-op checks, 1 January 2027
+
+Two headless Edge sessions with logged-in accounts on a temporary loopback Node server (1440x900 and 390x844) created and joined one room from the Frog gate card and finished Catnap together. Both saw two frogs with names and handles, shared drops reached 16 on both, the same finish message and time showed on both, and both gates unlocked their own checkpoint link. The friend-left notice and Play solo, wrong code and full room messages, rename, guest static build, arcade, gacha, friends, feed and old pages were also checked. The static slice still cannot host co-op; it needs the local server. Physical phones and a real second device over LAN were not tested.
 
 ## Unverified
 

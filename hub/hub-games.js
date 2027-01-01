@@ -14,11 +14,14 @@
     { id: 'golden', name: 'GOLDEN', weight: 0.15, mult: 200 }
   ];
   var EGG_UPGRADES = [
-    { id: 'egg', name: 'Better eggs', max: 4, base: 120, growth: 2.5, desc: 'Base egg value' },
-    { id: 'hover', name: 'Hover speed', max: 4, base: 90, growth: 2.3, desc: 'Eggs per second while hovering' },
-    { id: 'auto', name: 'Auto-opener', max: 4, base: 270, growth: 2.7, desc: 'Eggs opened each second' },
-    { id: 'mult', name: 'Golden touch', max: 4, base: 420, growth: 2.8, desc: 'Payout multiplier' }
+    { id: 'egg', name: 'Better eggs', max: 3, base: 75, growth: 2.0, desc: 'Base egg value' },
+    { id: 'hover', name: 'Hover speed', max: 3, base: 100, growth: 1.9, desc: 'Eggs per second while hovering' },
+    { id: 'auto', name: 'Auto-opener', max: 3, base: 170, growth: 2.0, desc: 'Eggs opened each second' },
+    { id: 'mult', name: 'Golden touch', max: 3, base: 270, growth: 2.0, desc: 'Payout multiplier' }
   ];
+  var EGG_HOVER_STEP = 2;
+  var EGG_AUTO_STEP = 1;
+  var EGG_MULT_STEP = 0.5;
 
   function $(sel, rootEl) { return (rootEl || document).querySelector(sel); }
   function esc(s) {
@@ -37,16 +40,16 @@
   function fmtStat(n) { return n < 100 ? (Math.round(n * 10) / 10).toFixed(1) : fmt(n); }
   function secs(ms) { return (Math.max(0, ms) / 1000).toFixed(2) + ' s'; }
   function one(n) { return (Math.round(n * 100) / 100).toFixed(2); }
-  function eggValue(lv) { return 2 * Math.pow(1.6, lv); }
-  function eggMult(lv) { return 1 + 0.25 * lv; }
-  function eggHover(lv) { return 3 + lv; }
-  function eggAuto(lv) { return lv; }
+  function eggValue(lv) { return 3 * Math.pow(1.7, lv); }
+  function eggMult(lv) { return 1 + EGG_MULT_STEP * lv; }
+  function eggHover(lv) { return 5 + EGG_HOVER_STEP * lv; }
+  function eggAuto(lv) { return EGG_AUTO_STEP * lv; }
   function eggCost(up, lv) { return Math.ceil(up.base * Math.pow(up.growth, lv)); }
   function eggUp(id) { for (var i = 0; i < EGG_UPGRADES.length; i++) if (EGG_UPGRADES[i].id === id) return EGG_UPGRADES[i]; return null; }
   function eggDesc(up, lv, maxed) {
     if (up.id === 'egg') return maxed ? 'Base ' + fmtStat(eggValue(lv)) : 'Base ' + fmtStat(eggValue(lv)) + ' to ' + fmtStat(eggValue(lv + 1));
-    if (up.id === 'hover') return 'Hover ' + eggHover(lv) + (maxed ? '' : ' to ' + (eggHover(lv) + 1)) + '/s';
-    if (up.id === 'auto') return 'Auto ' + eggAuto(lv) + (maxed ? '' : ' to ' + (eggAuto(lv) + 1)) + '/s';
+    if (up.id === 'hover') return 'Hover ' + eggHover(lv) + (maxed ? '' : ' to ' + (eggHover(lv) + EGG_HOVER_STEP)) + '/s';
+    if (up.id === 'auto') return 'Auto ' + eggAuto(lv) + (maxed ? '' : ' to ' + (eggAuto(lv) + EGG_AUTO_STEP)) + '/s';
     return 'Payout x' + eggMult(lv).toFixed(2) + (maxed ? '' : ' to x' + eggMult(lv + 1).toFixed(2));
   }
 
@@ -162,15 +165,30 @@
     opts = opts || {};
     var ctx = { finished: false, opts: opts };
     var destroyed = false, sentReset = false, frame = null;
-    container.innerHTML = '<section class="run frog-run" aria-label="Frog and Palette, Catnap">' +
-      '<div class="run-head"><div><div class="kicker">Frog &amp; Palette</div><h2>Catnap</h2></div><div class="run-timer" data-frog-status>Loading...</div></div>' +
-      '<div class="frog-frame-wrap"><iframe class="frog-frame" src="../frog/" title="Frog and Palette, Catnap game" allow="autoplay"></iframe></div>' +
-      '<div class="run-hint" data-frog-hint>Finish Catnap to record your time. One run counts.</div>' +
+    var coop = opts.coop && /^[A-Za-z0-9]{4}$/.test(String(opts.coop.code || '')) ? opts.coop : null;
+    var coopCode = coop ? String(coop.code).toUpperCase() : '';
+    var gameTheme = opts.gameTheme || 'frog-pond';
+    if (!FROG_THEME_PARAM.hasOwnProperty(gameTheme)) gameTheme = 'frog-pond';
+    var themeParam = FROG_THEME_PARAM[gameTheme];
+    var src = '../frog/';
+    var qs = [];
+    if (coop) {
+      qs.push('room=' + encodeURIComponent(coopCode));
+      if (coop.name) qs.push('name=' + encodeURIComponent(coop.name));
+      if (coop.handle) qs.push('handle=' + encodeURIComponent(coop.handle));
+    }
+    if (themeParam) qs.push('theme=' + encodeURIComponent(themeParam));
+    if (qs.length) src += '?' + qs.join('&');
+    var hintDefault = coop ? 'Co-op room ' + coopCode + '. Both frogs count toward the same 16 drops.' : 'Finish Catnap to record your time. One run counts.';
+    container.innerHTML = '<section class="run frog-run" data-game-theme="' + esc(gameTheme) + '" aria-label="Frog and Palette, Catnap">' +
+      '<div class="run-head"><div><div class="kicker">Frog &amp; Palette' + (coop ? ' · Live co-op' : '') + '</div><h2>Catnap</h2></div><div class="run-timer" data-frog-status>Loading...</div></div>' +
+      '<div class="frog-frame-wrap"><iframe class="frog-frame" src="' + src + '" title="Frog and Palette, Catnap game" allow="autoplay"></iframe></div>' +
+      '<div class="run-hint" data-frog-hint>' + hintDefault + '</div>' +
       '</section>';
     frame = $('.frog-frame', container);
     var statusEl = $('[data-frog-status]', container), hintEl = $('[data-frog-hint]', container);
     function sendReset() {
-      if (destroyed || !frame || !frame.contentWindow) return;
+      if (destroyed || !frame || !frame.contentWindow || coop) return;
       sentReset = true;
       try { frame.contentWindow.postMessage({ type: 'reset' }, '*'); } catch (e) {}
     }
@@ -187,7 +205,7 @@
       } else if (d.type === 'progress') {
         var n = Number(d.value) || 0, total = Number(d.total) || 16;
         statusEl.textContent = n + ' / ' + total + ' drops';
-        hintEl.textContent = d.hint || (n >= total ? 'Catnap is complete.' : 'Finish Catnap to record your time. One run counts.');
+        hintEl.textContent = d.hint || (n >= total ? 'Catnap is complete.' : hintDefault);
       } else if (d.type === 'reset') {
         statusEl.textContent = '0 / 16 drops';
       } else if (d.type === 'finished') {
@@ -220,12 +238,13 @@
     var DUR = 45000;
     var ctx = { finished: false, opts: opts };
     var s = makeSession(function (res) { finishNow(ctx, res); });
+    if (opts.autoStart) { s.phase = 'running'; s.countLeft = 0; s.last = (typeof performance !== 'undefined' ? performance.now() : Date.now()); }
     var destroyed = false, raf = 0;
     var run = { coins: 0, earned: 0, golden: 0, opened: 0, lv: { egg: 0, hover: 0, auto: 0, mult: 0 } };
     var charge = 0, autoAcc = 0, hovering = false, held = null, keyHeld = false;
-    var dirty = true, lastClock = 0, lastHint = '';
+    var dirty = true, lastClock = 0, lastHint = '', lastProgressAt = -1;
 
-    container.innerHTML = '<section class="run egg-run" aria-label="Egg Sprint">' +
+    container.innerHTML = '<section class="run egg-run" data-game-theme="' + esc(opts.gameTheme || 'egg-sunny') + '" data-egg-theme="' + esc(opts.eggTheme || 'sunny') + '" data-egg-hat="' + esc(opts.eggHat || 'none') + '" aria-label="Egg Sprint">' +
       '<div class="run-head"><div><div class="kicker">Arcade</div><h2>Egg Sprint</h2></div><div class="run-timer" data-timer>45.0 s</div></div>' +
       '<div class="run-bar"><i data-bar style="width:100%"></i></div>' +
       '<div class="egg-arena">' +
@@ -233,11 +252,15 @@
         '<div class="egg-ring" data-ring aria-hidden="true"></div>' +
         '<button type="button" class="egg-btn" data-egg aria-label="Hover, hold a finger or hold Space to open eggs">' +
           '<svg class="egg-charge" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="116" stroke="rgba(184,153,207,.25)" stroke-width="4" fill="none"/><circle cx="120" cy="120" r="116" pathLength="1" stroke="#ffca64" stroke-width="5" fill="none" stroke-linecap="round" data-fill stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 120 120)"/></svg>' +
-          '<span class="egg-shell"><span class="egg-face" aria-hidden="true"><i class="egg-eye l"></i><i class="egg-eye r"></i><i class="egg-blush bl"></i><i class="egg-blush br"></i><i class="egg-mouth"></i></span></span>' +
+          '<span class="egg-shell"><span class="egg-face" aria-hidden="true"><i class="egg-eye l"></i><i class="egg-eye r"></i><i class="egg-blush bl"></i><i class="egg-blush br"></i><i class="egg-mouth"></i></span><span class="egg-hat" aria-hidden="true"></span></span>' +
         '</button>' +
         '<div class="egg-gold" data-goldbanner aria-hidden="true">GOLDEN EGG!</div>' +
       '</div>' +
-      '<div class="egg-stats"><span><b data-earned>0</b> earned</span><span><b data-gold>0</b> golden</span><span data-rates>Hover 3/s, auto 0/s</span></div>' +
+      '<div class="egg-hud">' +
+        '<div class="egg-count"><span>Eggs owned</span><b data-opened>0</b></div>' +
+        '<div class="egg-count coins"><span>Coins earned this run</span><b data-earned>0</b></div>' +
+      '</div>' +
+      '<div class="egg-stats"><span><b data-coins>0</b> coins to spend</span><span><b data-gold>0</b> golden</span><span data-rates>Hover 5/s, auto 0/s</span></div>' +
       '<div class="egg-upgrades" data-upgrades></div>' +
       '<div class="run-hint" data-hint>Hover or hold the egg. Buy upgrades as coins come in.</div>' +
       overlayHtml() +
@@ -245,7 +268,7 @@
 
     var eggBtn = $('[data-egg]', container), ov = $('[data-ov]', container);
     var fill = $('[data-fill]', container), timerEl = $('[data-timer]', container), barEl = $('[data-bar]', container);
-    var earnedEl = $('[data-earned]', container), goldEl = $('[data-gold]', container), ratesEl = $('[data-rates]', container);
+    var earnedEl = $('[data-earned]', container), openedEl = $('[data-opened]', container), coinsEl = $('[data-coins]', container), goldEl = $('[data-gold]', container), ratesEl = $('[data-rates]', container);
     var hintEl = $('[data-hint]', container), popEl = $('[data-pop]', container), goldBanner = $('[data-goldbanner]', container);
     var ringEl = $('[data-ring]', container), upgEl = $('[data-upgrades]', container);
     var rows = {};
@@ -308,6 +331,8 @@
         row.btn.setAttribute('aria-label', maxed ? up.name + ' is at max level' : 'Buy ' + up.name + ' for ' + fmt(cost) + ' coins');
       });
       earnedEl.textContent = fmt(run.earned);
+      openedEl.textContent = fmt(run.opened);
+      coinsEl.textContent = fmt(run.coins);
       goldEl.textContent = String(run.golden);
       ratesEl.textContent = 'Hover ' + eggHover(run.lv.hover) + '/s, auto ' + eggAuto(run.lv.auto) + '/s';
     }
@@ -391,6 +416,10 @@
         timerEl.textContent = (left / 1000).toFixed(1) + ' s';
         barEl.style.width = (left / DUR * 100).toFixed(1) + '%';
         if (dirty) { renderRows(); dirty = false; }
+        if (opts.onProgress && (dirty || lastProgressAt < 0 || now - lastProgressAt >= 120)) {
+          lastProgressAt = now;
+          try { opts.onProgress({ score: Math.floor(run.earned), progress: run.opened, eggs: run.opened, extra: { golden: run.golden, opened: run.opened } }); } catch (err) {}
+        }
         var hint = hovering ? 'Opening eggs...' : (matchMedia('(pointer: coarse)').matches ? 'Hold the egg to open. Buy upgrades as coins come in.' : 'Hover the egg. Buy upgrades as coins come in.');
         if (hint !== lastHint) { hintEl.textContent = hint; lastHint = hint; }
         if (c >= DUR) { s.done = true; s.phase = 'done'; finishNow(ctx, { game: 'egg', score: Math.floor(run.earned), extra: { golden: run.golden, opened: run.opened } }); return; }
@@ -402,7 +431,7 @@
       syncOverlay(s, ov, {
         kicker: 'Egg Sprint, 45 seconds',
         readyTitle: 'Ready to sprint?',
-        readySub: 'Hover or hold the egg to open it. Buy upgrades as coins come in. Score is all coins earned.',
+        readySub: 'Hover or hold the egg to open it. Buy upgrades as coins come in. For 45 seconds, all four upgrades can reach max. Score is all coins earned.',
         startLabel: 'Start run'
       });
       raf = requestAnimationFrame(frame);
@@ -411,88 +440,279 @@
     return { destroy: cleanup };
   }
 
-  /* ---------- Beat Blink ---------- */
+  /* ---------- Beat Blink (4K falling notes) ---------- */
+  var BEAT_LANE_COLORS = ['#8af7ff', '#ff9ecb', '#ffd661', '#b79bff'];
+  var BEAT_THEME_COLORS = {
+    'beat-neon': BEAT_LANE_COLORS,
+    'beat-violet': ['#d6b3ff', '#ff9ecb', '#8af7ff', '#ffe45e'],
+    'beat-synth': ['#ffb07a', '#ff6b8a', '#ffd661', '#ff9ecb']
+  };
+  var FROG_THEME_PARAM = { 'frog-pond': '', 'frog-sunset': 'sunset', 'frog-mint': 'mint' };
+  var BEAT_FALL_MS = 1600;
+  var BEAT_KEY_HINT = 'Click a key label and press a new key to rebind it. Tap a lane to hit.';
+  function cleanBeatKeys(keys) {
+    var out = [];
+    for (var i = 0; i < 4; i++) {
+      var k = keys && typeof keys[i] === 'string' ? keys[i].trim().toLowerCase().slice(0, 12) : '';
+      out.push(k || C.BEAT_DEFAULT_KEYS[i]);
+    }
+    return out;
+  }
   function mountBeat(container, opts) {
+    opts = opts || {};
     var ctx = { finished: false, opts: opts };
     var s = makeSession(function (res) { finishNow(ctx, res); });
+    if (opts.autoStart) { s.phase = 'running'; s.countLeft = 0; s.last = (typeof performance !== 'undefined' ? performance.now() : Date.now()); }
     var destroyed = false, raf = 0;
-    var N = 16, DUR0 = 3200, DURSTEP = 70, GAP = 1050, LEAD = 500;
-    var beats = [], score = 0, feedback = '', feedbackUntil = 0, feedbackKind = '';
-    var t = LEAD;
-    for (var i = 0; i < N; i++) {
-      var dur = DUR0 - i * DURSTEP;
-      var startAt = i === 0 ? LEAD : beats[i - 1].targetAt + GAP;
-      var targetAt = startAt + dur / 2;
-      beats.push({ i: i, startAt: startAt, targetAt: targetAt, endAt: targetAt + 260, dur: dur, resolved: false, pts: 0, missed: false });
-      t = targetAt;
-    }
-    var gameEnd = t + 360;
-    var markerPos = null;
+    var keys = cleanBeatKeys(opts.keys);
+    var beatBest = opts.beatBest || {};
+    var fixedSong = !!C.BEAT_SONG_BY_ID[opts.songId];
+    var song = fixedSong ? C.BEAT_SONG_BY_ID[opts.songId] : C.BEAT_SONGS[0];
+    var chart = null, notes = [], grades = [], counts = { perfect: 0, great: 0, good: 0, miss: 0 };
+    var score = 0, combo = 0, maxCombo = 0, accSum = 0, judged = 0;
+    var feedback = '', feedbackKind = '', feedbackUntil = 0;
+    var rebind = -1, pressFlash = [-1, -1, -1, -1], pressUntil = [0, 0, 0, 0];
+    var musicStarted = false, actx = null, lastProgressAt = -1, layout = { w: 0, h: 0, dpr: 1 };
+    var gameTheme = opts.gameTheme || 'beat-neon';
+    var laneColors = BEAT_THEME_COLORS[gameTheme] || BEAT_LANE_COLORS;
 
-    container.innerHTML = '<section class="run beat-run" aria-label="Beat Blink">' +
-      '<div class="run-head"><div><div class="kicker">Arcade</div><h2>Beat Blink</h2></div><div class="run-timer" data-timer>0 / 16</div></div>' +
+    var laneButtonsHtml = '';
+    for (var li = 0; li < 4; li++) {
+      laneButtonsHtml += '<div class="beat-lane-col">' +
+        '<button type="button" class="beat-key-btn" data-key-btn="' + li + '">' + esc(keys[li].toUpperCase()) + '</button>' +
+        '<button type="button" class="beat-lane lane-' + li + '" data-lane="' + li + '" aria-label="Lane ' + (li + 1) + ', tap to hit"></button>' +
+        '</div>';
+    }
+    container.innerHTML = '<section class="run beat-run" data-game-theme="' + esc(gameTheme) + '" aria-label="Beat Blink">' +
+      '<div class="run-head"><div><div class="kicker">Arcade' + (fixedSong ? ' · Live versus' : '') + '</div><h2>Beat Blink</h2></div><div class="run-timer" data-timer>0 / ' + C.BEAT_NOTES + '</div></div>' +
       '<div class="run-bar"><i data-bar style="width:0%"></i></div>' +
-      '<div class="beat-field" data-field role="application" aria-label="Tap, click or press Space when the spark reaches the ring">' +
-        '<div class="beat-track"><i data-marker class="beat-marker"></i><i class="beat-ring"></i></div>' +
-        '<div class="beat-feedback" data-feedback aria-live="polite"></div>' +
-        '<div class="beat-score"><span>Score</span><b data-score>0</b></div>' +
-        '<div class="beat-rules">Perfect 100 at plus or minus 60 ms. Good 50 at 140 ms. OK 20 at 260 ms.</div>' +
-      '</div>' +
+      '<div class="beat-songbar"><div><b data-song-title></b><span data-song-meta></span></div>' +
+        '<div class="beat-readout"><span>Score <b data-score>0</b></span><span>Combo <b data-combo>0</b></span><span>Acc <b data-acc>100%</b></span></div></div>' +
+      '<div class="beat-songs" data-songs' + (fixedSong ? ' hidden' : '') + '></div>' +
+      '<canvas class="beat-canvas" data-canvas role="application" aria-label="Four lane falling note field. Tap a lane or press its key when notes reach the line."></canvas>' +
+      '<div class="beat-feedback" data-feedback aria-live="polite"></div>' +
+      '<div class="beat-lanes" data-lanes>' + laneButtonsHtml + '</div>' +
+      '<div class="beat-playrow"><button type="button" class="btn primary small" data-play' + (fixedSong ? ' hidden' : '') + '>Play this song</button><span class="small muted" data-keyhint>' + esc(BEAT_KEY_HINT) + '</span></div>' +
+      '<div class="beat-rules">Hit notes on the line. Perfect plus or minus 60 ms is 40 pts, Great 110 ms is 25, Good 160 ms is 10. Misses reset your combo. Best score is saved for each song.</div>' +
       overlayHtml() +
       '</section>';
 
-    var ov = $('[data-ov]', container), markerEl = $('[data-marker]', container), scoreEl = $('[data-score]', container);
-    var timerEl = $('[data-timer]', container), barEl = $('[data-bar]', container), fbEl = $('[data-feedback]', container), field = $('[data-field]', container);
-    var lastRoundText = '';
+    var ov = $('[data-ov]', container), timerEl = $('[data-timer]', container), barEl = $('[data-bar]', container);
+    var scoreEl = $('[data-score]', container), comboEl = $('[data-combo]', container), accEl = $('[data-acc]', container);
+    var titleEl = $('[data-song-title]', container), metaEl = $('[data-song-meta]', container);
+    var songsEl = $('[data-songs]', container), cvs = $('[data-canvas]', container), g2 = cvs.getContext('2d');
+    var fbEl = $('[data-feedback]', container), keyHintEl = $('[data-keyhint]', container);
+    var playBtn = $('[data-play]', container), laneBtns = Array.prototype.slice.call(container.querySelectorAll('.beat-lane'));
+    var keyBtns = Array.prototype.slice.call(container.querySelectorAll('[data-key-btn]'));
 
-    function resolvedCount() { var n = 0; for (var i = 0; i < N; i++) if (beats[i].resolved) n++; return n; }
-    function advanceMisses(clock) {
-      for (var i = 0; i < N; i++) {
-        var b = beats[i];
-        if (b.resolved) continue;
-        if (clock > b.endAt) {
-          b.resolved = true; b.missed = true;
-          feedback = 'Miss'; feedbackKind = 'miss'; feedbackUntil = clock + 320;
-        }
-        break;
+    function setKeyHint(text) { if (keyHintEl) keyHintEl.textContent = text || BEAT_KEY_HINT; }
+    function resolvedCount() { var n = 0; for (var i = 0; i < notes.length; i++) if (notes[i].resolved) n++; return n; }
+    function renderKeys() {
+      for (var i = 0; i < keyBtns.length; i++) {
+        var editing = rebind === i;
+        keyBtns[i].textContent = editing ? '...' : keys[i].toUpperCase();
+        keyBtns[i].classList.toggle('editing', editing);
+        keyBtns[i].setAttribute('aria-label', 'Lane ' + (i + 1) + ' key ' + keys[i].toUpperCase() + '. Click and press a new key to rebind.');
       }
     }
-    function tap() {
+    function renderSongs() {
+      if (fixedSong) { songsEl.hidden = true; return; }
+      var html = '';
+      C.BEAT_SONGS.forEach(function (item) {
+        var ch = C.beatChart(item.id);
+        var best = Math.max(0, Math.floor(Number(beatBest[item.id]) || 0));
+        html += '<button type="button" class="beat-song' + (item.id === song.id ? ' on' : '') + '" data-song="' + esc(item.id) + '">' +
+          '<b>' + esc(item.title) + '</b><span>' + (ch.durationMs / 1000).toFixed(1) + ' s · ' + item.bpm + ' bpm · Best ' + (best ? best + ' pts' : 'none') + '</span></button>';
+      });
+      songsEl.innerHTML = html;
+      Array.prototype.slice.call(songsEl.querySelectorAll('[data-song]')).forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (s.phase !== 'ready') return;
+          var id = btn.getAttribute('data-song');
+          if (!C.BEAT_SONG_BY_ID[id] || id === song.id) return;
+          resetSong(id);
+          s.reset();
+        });
+      });
+    }
+    function resetSong(id) {
+      song = C.BEAT_SONG_BY_ID[id] || C.BEAT_SONGS[0];
+      chart = C.beatChart(song.id);
+      notes = chart.notes.map(function (n) { return { i: n.i, lane: n.lane, timeMs: n.timeMs, resolved: false, grade: '' }; });
+      grades = []; counts = { perfect: 0, great: 0, good: 0, miss: 0 };
+      score = 0; combo = 0; maxCombo = 0; accSum = 0; judged = 0; feedback = ''; feedbackKind = ''; feedbackUntil = 0;
+      musicStarted = false; lastProgressAt = -1;
+      titleEl.textContent = song.title;
+      metaEl.textContent = (chart.durationMs / 1000).toFixed(1) + ' s · ' + song.bpm + ' bpm · ' + chart.total + ' notes';
+      fbEl.textContent = ''; fbEl.className = 'beat-feedback';
+      renderSongs();
+      updateReadout(0);
+    }
+    function updateReadout(clock) {
+      scoreEl.textContent = String(score);
+      comboEl.textContent = String(combo);
+      accEl.textContent = (judged ? (accSum / judged).toFixed(1) : '100.0') + '%';
+      timerEl.textContent = resolvedCount() + ' / ' + notes.length;
+      barEl.style.width = (chart ? Math.min(100, Math.max(0, clock) / chart.durationMs * 100) : 0).toFixed(1) + '%';
+    }
+    function showFeedback(text, kind, clock) {
+      feedback = text; feedbackKind = kind; feedbackUntil = clock + 430;
+      fbEl.textContent = text; fbEl.className = 'beat-feedback' + (kind ? ' ' + kind : '');
+    }
+    function addResult(grade, clock) {
+      counts[grade]++; grades.push(grade); judged++;
+      if (grade === 'miss') { combo = 0; }
+      else {
+        combo++; if (combo > maxCombo) maxCombo = combo;
+        score += C.BEAT_POINTS[grade];
+        accSum += grade === 'perfect' ? 100 : grade === 'great' ? 70 : 40;
+      }
+      void clock;
+    }
+    function advanceMisses(clock) {
+      var missed = 0;
+      for (var i = 0; i < notes.length; i++) {
+        var n = notes[i];
+        if (n.resolved) continue;
+        if (clock > n.timeMs + C.BEAT_WINDOWS.miss) {
+          n.resolved = true; n.grade = 'miss';
+          addResult('miss', clock); missed++;
+        }
+      }
+      if (missed) showFeedback('Miss', 'miss', clock);
+    }
+    function ensureAudio() {
+      try {
+        if (!actx) {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          actx = new AC();
+        }
+        if (actx.state === 'suspended') { try { actx.resume(); } catch (err) {} }
+        return actx;
+      } catch (err) { return null; }
+    }
+    function chiptune(ac, midi, at, dur, type, vol) {
+      try {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = type;
+        o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(0.08, dur));
+        o.connect(g); g.connect(ac.destination);
+        o.start(at); o.stop(at + Math.max(0.08, dur) + 0.04);
+      } catch (err) {}
+    }
+    function startMusic() {
+      if (musicStarted || !chart) return;
+      musicStarted = true;
+      setTimeout(function () {
+        if (destroyed || !chart) return;
+        var ac = ensureAudio();
+        if (!ac) return;
+        try {
+          var base = ac.currentTime + 0.05;
+          var stepQ = (chart.stepMs * 2) / 1000;
+          var gameNow = s.clock;
+          var leadLeft = Math.max(0.02, (1400 - gameNow) / 1000);
+          var remainSec = Math.max(0, (chart.durationMs - gameNow) / 1000);
+          var idx = 0;
+          for (var t = leadLeft; t < remainSec - 0.06; t += stepQ, idx++) {
+            var note = song.melody[idx % song.melody.length];
+            chiptune(ac, note, base + t, stepQ * 0.78, 'square', 0.032);
+            if (idx % 2 === 0) {
+              var bass = song.bass[(idx / 2) % song.bass.length];
+              chiptune(ac, bass, base + t, stepQ * 1.7, 'triangle', 0.05);
+            }
+          }
+        } catch (err) {}
+      }, 0);
+    }
+    function hitLane(lane, fromPointer) {
       if (s.phase !== 'running' || ctx.finished) return;
+      if (fromPointer) ensureAudio();
       var clock = s.clock;
       advanceMisses(clock);
-      var b = null;
-      for (var i = 0; i < N; i++) if (!beats[i].resolved) { b = beats[i]; break; }
-      if (!b) return;
-      if (clock < b.startAt - 260) return;
-      var delta = clock - b.targetAt;
-      if (delta > 260) return;
-      var pts = Math.abs(delta) <= 60 ? 100 : Math.abs(delta) <= 140 ? 50 : 20;
-      var name = pts === 100 ? 'Perfect' : pts === 50 ? 'Good' : 'OK';
-      b.resolved = true; b.pts = pts; score += pts;
-      feedback = name + ' +' + pts; feedbackKind = pts === 100 ? 'perfect' : 'good'; feedbackUntil = clock + 460;
-      scoreEl.textContent = String(score);
+      pressFlash[lane] = clock; pressUntil[lane] = clock + 120;
+      var target = null, bestDelta = 1e9;
+      for (var i = 0; i < notes.length; i++) {
+        var n = notes[i];
+        if (n.resolved || n.lane !== lane) continue;
+        var d = Math.abs(clock - n.timeMs);
+        if (d <= C.BEAT_WINDOWS.good && d < bestDelta) { target = n; bestDelta = d; }
+      }
+      if (!target) return;
+      var j = C.beatJudge(clock - target.timeMs);
+      if (!j) return;
+      target.resolved = true; target.grade = j.grade;
+      addResult(j.grade, clock);
+      showFeedback(j.grade.toUpperCase() + ' +' + j.points, j.grade, clock);
+      updateReadout(clock);
     }
-    function onFieldDown(e) {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault(); tap();
-    }
+    function normKey(e) { return e.key === ' ' ? 'space' : String(e.key || '').toLowerCase(); }
+    function isModifierOnly(k) { return k === 'shift' || k === 'control' || k === 'alt' || k === 'meta' || k === 'capslock' || k === 'tab'; }
     var onKey = function (e) {
-      if (e.key !== ' ' && e.key !== 'Enter') return;
+      if (destroyed) return;
+      if (rebind >= 0) {
+        if (e.key === 'Escape') { e.preventDefault(); rebind = -1; renderKeys(); setKeyHint(BEAT_KEY_HINT); return; }
+        var rk = normKey(e);
+        if (!rk || isModifierOnly(rk)) return;
+        e.preventDefault();
+        rk = rk.slice(0, 12);
+        for (var i = 0; i < 4; i++) if (i !== rebind && keys[i] === rk) keys[i] = keys[rebind];
+        var lane = rebind;
+        keys[lane] = rk; rebind = -1;
+        renderKeys();
+        setKeyHint('Lane ' + (lane + 1) + ' is now ' + rk.toUpperCase() + '. Click any key label to change it again.');
+        if (typeof opts.onKeysChange === 'function') { try { opts.onKeysChange(keys.slice()); } catch (err) {} }
+        return;
+      }
       if (isTypingTarget(e)) return;
+      var k = normKey(e);
       if (s.phase === 'running') {
         if (e.repeat) return;
-        e.preventDefault(); tap();
-      } else if (s.phase === 'ready' || s.phase === 'paused') {
+        var hit = keys.indexOf(k);
+        if (hit >= 0) { e.preventDefault(); hitLane(hit, true); }
+        return;
+      }
+      if ((e.key === ' ' || e.key === 'Enter') && (s.phase === 'ready' || s.phase === 'paused')) {
         if (e.target && e.target.tagName === 'BUTTON') return;
-        e.preventDefault(); s.start();
+        e.preventDefault(); ensureAudio(); s.start();
       }
     };
+    keyBtns.forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        var idx = parseInt(btn.getAttribute('data-key-btn'), 10);
+        if (!isFinite(idx)) return;
+        rebind = rebind === idx ? -1 : idx;
+        renderKeys();
+        setKeyHint(rebind >= 0 ? 'Press a new key for lane ' + (idx + 1) + '. Esc cancels.' : BEAT_KEY_HINT);
+      });
+    });
+    laneBtns.forEach(function (btn) {
+      btn.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        hitLane(parseInt(btn.getAttribute('data-lane'), 10), true);
+      });
+      btn.addEventListener('click', function (e) { e.preventDefault(); });
+    });
+    cvs.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (s.phase !== 'running' || ctx.finished) return;
+      e.preventDefault();
+      var rect = cvs.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      var lane = Math.max(0, Math.min(3, Math.floor((e.clientX - rect.left) / rect.width * 4)));
+      hitLane(lane, true);
+    });
+    playBtn.addEventListener('click', function () { ensureAudio(); s.start(); });
     var onVis = function () { if (document.hidden) s.pause(); };
-    field.addEventListener('pointerdown', onFieldDown);
     document.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onVis);
-    $('[data-ov-btn]', ov).addEventListener('click', function () { s.start(); });
+    $('[data-ov-btn]', ov).addEventListener('click', function () { ensureAudio(); s.start(); });
 
     function cleanup() {
       if (destroyed) return;
@@ -500,43 +720,122 @@
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVis);
+      try { if (actx && actx.close) actx.close(); } catch (err) {}
       releaseActive(cleanup);
     }
     ctx.cleanup = cleanup;
     setActive(cleanup);
+    renderKeys();
+    resetSong(song.id);
+    if (fixedSong) { playBtn.hidden = true; }
+
+    function rounded(x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      g2.beginPath();
+      g2.moveTo(x + r, y); g2.lineTo(x + w - r, y); g2.quadraticCurveTo(x + w, y, x + w, y + r);
+      g2.lineTo(x + w, y + h - r); g2.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      g2.lineTo(x + r, y + h); g2.quadraticCurveTo(x, y + h, x, y + h - r);
+      g2.lineTo(x, y + r); g2.quadraticCurveTo(x, y, x + r, y); g2.closePath();
+    }
+    function sizeCanvas() {
+      var rect = cvs.getBoundingClientRect();
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var w = Math.max(200, Math.round(rect.width || 300)), h = Math.max(160, Math.round(rect.height || 240));
+      if (layout.w !== w || layout.h !== h || layout.dpr !== dpr) {
+        layout.w = w; layout.h = h; layout.dpr = dpr;
+        cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+      }
+    }
+    function draw(clock) {
+      if (!chart) return;
+      sizeCanvas();
+      var w = layout.w, h = layout.h, dpr = layout.dpr;
+      g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g2.clearRect(0, 0, w, h);
+      var padX = 5, laneW = (w - padX * 2) / 4, hitY = h - 36;
+      for (var l = 0; l < 4; l++) {
+        var lx = padX + l * laneW;
+        var grd = g2.createLinearGradient(0, 0, 0, h);
+        grd.addColorStop(0, 'rgba(255,255,255,0.025)');
+        grd.addColorStop(0.82, 'rgba(255,255,255,0.055)');
+        grd.addColorStop(1, 'rgba(255,255,255,0.02)');
+        g2.fillStyle = grd; g2.fillRect(lx, 0, laneW, h);
+        var pressed = s.phase === 'running' && clock < pressUntil[l];
+        if (pressed) { g2.fillStyle = 'rgba(255,255,255,0.09)'; g2.fillRect(lx, 0, laneW, h); }
+        g2.strokeStyle = 'rgba(255,255,255,0.1)'; g2.lineWidth = 1;
+        g2.beginPath(); g2.moveTo(lx, 0); g2.lineTo(lx, h); g2.stroke();
+        g2.strokeStyle = laneColors[l]; g2.globalAlpha = pressed ? 0.85 : 0.45; g2.lineWidth = pressed ? 3 : 2;
+        g2.beginPath(); g2.moveTo(lx + 4, hitY); g2.lineTo(lx + laneW - 4, hitY); g2.stroke();
+        g2.globalAlpha = 1;
+        if (l > 0) laneBtns[l - 1].classList.toggle('on', pressed);
+      }
+      laneBtns[3].classList.toggle('on', s.phase === 'running' && clock < pressUntil[3]);
+      g2.strokeStyle = 'rgba(255,255,255,0.1)'; g2.beginPath(); g2.moveTo(w - padX, 0); g2.lineTo(w - padX, h); g2.stroke();
+      for (var i = 0; i < notes.length; i++) {
+        var n = notes[i];
+        if (n.resolved) continue;
+        var delta = n.timeMs - clock;
+        if (delta > BEAT_FALL_MS || delta < -C.BEAT_WINDOWS.good) continue;
+        var y = hitY - (delta / BEAT_FALL_MS) * (hitY - 12) - 6;
+        var nx = padX + n.lane * laneW + laneW * 0.14;
+        var nw = laneW * 0.72;
+        g2.save();
+        g2.shadowColor = laneColors[n.lane]; g2.shadowBlur = 12;
+        g2.fillStyle = laneColors[n.lane];
+        rounded(nx, y, nw, 13, 6); g2.fill();
+        g2.restore();
+      }
+    }
+    function syncBeatOverlay() {
+      var show = false, kicker = '', title = '', sub = '', btnLabel = 'Resume', btnHidden = true;
+      if (s.phase === 'count') { show = true; kicker = 'Get ready'; title = String(Math.max(1, Math.ceil(s.countLeft / 1000))); sub = song.title; }
+      else if (s.phase === 'paused') { show = true; kicker = 'Take your time'; title = 'Paused'; sub = 'The song waits for you.'; btnLabel = 'Resume'; btnHidden = false; }
+      var btn = $('[data-ov-btn]', ov);
+      if (!show) {
+        if (!ov.hidden) ov.hidden = true;
+        if (ov.classList.contains('show')) ov.classList.remove('show');
+      } else {
+        $('[data-ov-kicker]', ov).textContent = kicker;
+        $('[data-ov-title]', ov).textContent = title;
+        $('[data-ov-sub]', ov).textContent = sub;
+        btn.textContent = btnLabel; btn.hidden = btnHidden;
+        if (ov.hidden) ov.hidden = false;
+        if (!ov.classList.contains('show')) ov.classList.add('show');
+      }
+      playBtn.hidden = fixedSong || s.phase !== 'ready';
+    }
 
     function frame(now) {
       if (destroyed) return;
       var clock = s.tick(now);
       if (s.phase === 'running' && !ctx.finished) {
+        startMusic();
         advanceMisses(clock);
-        var b = null;
-        for (var i = 0; i < N; i++) if (!beats[i].resolved) { b = beats[i]; break; }
-        if (b && clock >= b.startAt && clock <= b.endAt) markerPos = Math.min(1, Math.max(0, (clock - b.startAt) / b.dur));
-        else markerPos = null;
-        if (markerPos == null) markerEl.style.opacity = '0';
-        else { markerEl.style.opacity = '1'; markerEl.style.left = (8 + markerPos * 84).toFixed(2) + '%'; }
-        if (clock > feedbackUntil) { feedback = ''; feedbackKind = ''; }
-        fbEl.textContent = feedback;
-        fbEl.className = 'beat-feedback' + (feedbackKind ? ' ' + feedbackKind : '');
-        var doneCount = resolvedCount();
-        var roundText = Math.min(N, (b ? b.i : N - 1) + 1) + ' / ' + N;
-        if (roundText !== lastRoundText) { timerEl.textContent = roundText; lastRoundText = roundText; }
-        barEl.style.width = Math.min(100, clock / gameEnd * 100).toFixed(1) + '%';
-        if (clock >= gameEnd) {
+        if (feedback && clock > feedbackUntil) { feedback = ''; feedbackKind = ''; fbEl.textContent = ''; fbEl.className = 'beat-feedback'; }
+        draw(clock);
+        updateReadout(clock);
+        if (opts.onProgress && (lastProgressAt < 0 || now - lastProgressAt >= 120)) {
+          lastProgressAt = now;
+          try { opts.onProgress({ score: score, progress: resolvedCount(), total: notes.length, accuracy: judged ? Math.round(accSum / judged * 10) / 10 : 100, extra: { songId: song.id, combo: maxCombo } }); } catch (err) {}
+        }
+        if (clock >= chart.durationMs) {
+          for (var i = 0; i < notes.length; i++) {
+            if (!notes[i].resolved) { notes[i].resolved = true; notes[i].grade = 'miss'; counts.miss++; grades.push('miss'); judged++; }
+          }
+          combo = 0;
           s.done = true; s.phase = 'done';
-          finishNow(ctx, { game: 'beat', score: score, extra: { perfect: 0, hits: doneCount } });
+          var summary = C.beatScore(grades);
+          finishNow(ctx, { game: 'beat', score: summary.score, extra: {
+            songId: song.id, songTitle: song.title, accuracy: summary.accuracy, combo: summary.maxCombo,
+            counts: summary.counts, hits: summary.hits, perfect: summary.counts.perfect, great: summary.counts.great,
+            good: summary.counts.good, miss: summary.counts.miss, total: notes.length
+          } });
           return;
         }
       } else {
-        if (markerPos != null) { markerEl.style.opacity = '0'; markerPos = null; }
+        draw(s.phase === 'ready' ? 0 : clock);
       }
-      syncOverlay(s, ov, {
-        kicker: 'Beat Blink, 16 beats',
-        readyTitle: 'Find the ring',
-        readySub: 'Tap, click or press Space when the spark reaches the ring. Sixteen beats, same pattern for everyone.',
-        startLabel: 'Start beats'
-      });
+      syncBeatOverlay();
       raf = requestAnimationFrame(frame);
     }
     raf = requestAnimationFrame(frame);
@@ -550,8 +849,9 @@
     var DUR = 30000;
     var ctx = { finished: false, opts: opts };
     var s = makeSession(function (res) { finishNow(ctx, res); });
+    if (opts.autoStart) { s.phase = 'running'; s.countLeft = 0; s.last = (typeof performance !== 'undefined' ? performance.now() : Date.now()); }
     var destroyed = false, raf = 0;
-    var wisps = [], score = 0, spawned = 0;
+    var wisps = [], score = 0, spawned = 0, lastProgressAt = -1;
     var SPAWN0 = 400, SPAWN_GAP = 650, COUNT = 46;
     for (var i = 0; i < COUNT; i++) {
       wisps.push({
@@ -566,7 +866,7 @@
     }
     for (i = 0; i < wisps.length; i++) { wisps[i].expiresAt = wisps[i].spawnAt + wisps[i].life; }
 
-    container.innerHTML = '<section class="run wisp-run" aria-label="Wisp Catch">' +
+    container.innerHTML = '<section class="run wisp-run" data-game-theme="' + esc(opts.gameTheme || 'wisp-moon') + '" aria-label="Wisp Catch">' +
       '<div class="run-head"><div><div class="kicker">Arcade</div><h2>Wisp Catch</h2></div><div class="run-timer" data-timer>30.0 s</div></div>' +
       '<div class="run-bar"><i data-bar style="width:100%"></i></div>' +
       '<div class="wisp-field" data-field>' +
@@ -649,6 +949,10 @@
         timerEl.textContent = (left / 1000).toFixed(1) + ' s';
         barEl.style.width = (left / DUR * 100).toFixed(1) + '%';
         emptyEl.style.display = spawned > 0 ? 'none' : '';
+        if (opts.onProgress && (lastProgressAt < 0 || now - lastProgressAt >= 120)) {
+          lastProgressAt = now;
+          try { opts.onProgress({ score: score, progress: score, extra: { caught: score } }); } catch (err) {}
+        }
         if (clock >= DUR) {
           s.done = true; s.phase = 'done';
           finishNow(ctx, { game: 'wisp', score: score, extra: { caught: score } });
@@ -804,7 +1108,7 @@
     return { destroy: cleanup };
   }
 
-  /* ---------- Dares (timer or hold) ---------- */
+  /* ---------- Dares (tap timer, including hold dares) ---------- */
   function mountDare(container, dareId, opts) {
     var dare = C.DARE_BY_ID[dareId];
     if (!dare) return null;
@@ -812,33 +1116,35 @@
     var ctx = { finished: false, opts: opts };
     var s = makeSession(function (res) { finishNow(ctx, res); });
     var destroyed = false, raf = 0;
-    var hold = null, holdStart = 0, lastMsg = '';
+    var holdState = { running: false, startedAt: 0 }, lastMsg = '';
+    var isHold = dare.mode === 'hold';
+    var minText = isHold ? (dare.min / 1000).toFixed(0) : '';
 
     container.innerHTML = '<section class="run dare-run" aria-label="' + esc(dare.name) + '">' +
       '<div class="run-head"><div><div class="kicker">Dare</div><h2>' + esc(dare.name) + '</h2></div><div class="run-timer" data-timer>0.00 s</div></div>' +
       '<p class="dare-text">' + esc(dare.text) + '</p>' +
       '<div class="dare-pad">' +
-        '<div class="dare-big" data-big>' + (dare.mode === 'hold' ? 'Hold' : 'Ready') + '</div>' +
-        '<div class="dare-help" data-help>' + (dare.mode === 'hold' ? 'Press and hold the button. Release when you are done. Minimum ' + (dare.min / 1000).toFixed(0) + ' s.' : 'Tap start. Do the dare. Tap stop when you finish.') + '</div>' +
+        '<div class="dare-big" data-big>Ready</div>' +
+        '<div class="dare-help" data-help>' + (isHold ? 'Tap start, then hold the pose. Tap stop when you are done. Minimum ' + minText + ' s. Longer wins.' : 'Tap start. Do the dare. Tap stop when you finish.') + '</div>' +
       '</div>' +
-      '<button type="button" class="btn dare-action hold' + (dare.mode === 'hold' ? ' is-hold' : '') + '" data-action hidden>' + (dare.mode === 'hold' ? 'Hold me' : 'Stop') + '</button>' +
+      '<button type="button" class="btn dare-action hold' + (isHold ? ' is-hold' : '') + '" data-action hidden>' + (isHold ? 'Start timer' : 'Stop') + '</button>' +
       '<div class="run-hint" data-msg aria-live="polite"></div>' +
       overlayHtml() +
       '</section>';
 
     var ov = $('[data-ov]', container), timerEl = $('[data-timer]', container), bigEl = $('[data-big]', container);
-    var helpEl = $('[data-help]', container), actionBtn = $('[data-action]', container), msgEl = $('[data-msg]', container);
+    var actionBtn = $('[data-action]', container), msgEl = $('[data-msg]', container);
 
-    function resetHold(message) {
-      hold = null; holdStart = 0;
-      if (actionBtn.hasPointerCapture) { try { actionBtn.releasePointerCapture(actionBtn.__pid); } catch (e) {} }
-      if (message) showMsg(message);
-      bigEl.textContent = dare.mode === 'hold' ? 'Hold' : 'Ready';
-      timerEl.textContent = '0.00 s';
-    }
     function showMsg(text) {
       if (text === lastMsg) return;
       lastMsg = text; msgEl.textContent = text || '';
+    }
+    function resetVisual(message) {
+      holdState = { running: false, startedAt: 0 };
+      if (message) showMsg(message);
+      bigEl.textContent = 'Ready';
+      timerEl.textContent = '0.00 s';
+      actionBtn.textContent = isHold ? 'Start timer' : 'Stop';
     }
     function stopTime() {
       if (s.phase !== 'running' || ctx.finished) return;
@@ -858,45 +1164,37 @@
       s.done = true; s.phase = 'done';
       finishNow(ctx, { dare: dare.id, res: Math.floor(elapsed) });
     }
-    function releaseHold() {
-      if (!hold) return;
-      hold = null;
-      var held = s.clock - holdStart;
-      holdStart = 0;
-      bigEl.textContent = 'Hold';
-      if (held >= dare.min && held <= C.MAX_RES) {
-        if (ctx.finished) return;
-        s.done = true; s.phase = 'done';
-        timerEl.textContent = secs(held);
-        finishNow(ctx, { dare: dare.id, res: Math.floor(held) });
-      } else {
-        timerEl.textContent = secs(held);
-        showMsg(held < dare.min ? 'Hold for at least ' + (dare.min / 1000).toFixed(0) + ' seconds to count. Try again.' : 'That hold was over ten minutes. Try again.');
-        resetHold(msgEl.textContent);
+    function tapHold() {
+      if (!isHold || s.phase !== 'running' || ctx.finished) return;
+      var act = C.dareTapAction(dare, holdState, s.clock);
+      if (act.action === 'start') {
+        holdState = { running: true, startedAt: act.startedAt };
+        bigEl.textContent = 'Holding...';
+        timerEl.textContent = '0.00 s';
+        actionBtn.textContent = 'Stop timer';
+        showMsg('');
+        return;
       }
+      if (act.action === 'finish') {
+        holdState = { running: false, startedAt: 0 };
+        s.done = true; s.phase = 'done';
+        timerEl.textContent = secs(act.elapsedMs);
+        finishNow(ctx, { dare: dare.id, res: Math.floor(act.elapsedMs) });
+        return;
+      }
+      holdState = { running: false, startedAt: 0 };
+      timerEl.textContent = secs(act.elapsedMs);
+      bigEl.textContent = 'Ready';
+      actionBtn.textContent = 'Start timer';
+      if (act.action === 'early') showMsg('Hold for at least ' + minText + ' seconds to count. Tap start and try again.');
+      else if (act.action === 'long') showMsg('That hold was over ten minutes. Tap start and try again.');
+      else resetVisual();
     }
-    function startHold() {
-      if (dare.mode !== 'hold' || s.phase !== 'running' || hold || ctx.finished) return;
-      hold = true; holdStart = s.clock;
-      bigEl.textContent = 'Holding...';
-      showMsg('');
-      timerEl.textContent = '0.00 s';
+    function onAction() {
+      if (isHold) tapHold();
+      else stopTime();
     }
-    function onDown(e) {
-      if (dare.mode !== 'hold') return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      actionBtn.__pid = e.pointerId;
-      try { actionBtn.setPointerCapture(e.pointerId); } catch (err) {}
-      startHold();
-    }
-    function onUp() { if (dare.mode === 'hold') releaseHold(); }
-    function onAction() { if (dare.mode === 'time') stopTime(); }
-    var onVis = function () {
-      if (!document.hidden) return;
-      if (dare.mode === 'hold' && hold) { hold = null; holdStart = 0; bigEl.textContent = 'Hold'; timerEl.textContent = '0.00 s'; }
-      s.pause();
-    };
+    var onVis = function () { if (document.hidden) s.pause(); };
     var onKey = function (e) {
       if (e.key !== ' ' && e.key !== 'Enter') return;
       if (isTypingTarget(e)) return;
@@ -905,25 +1203,15 @@
         e.preventDefault(); s.start(); return;
       }
       if (s.phase !== 'running') return;
-      if (dare.mode === 'time') { e.preventDefault(); if (!e.repeat) stopTime(); }
-      else {
-        e.preventDefault(); if (e.repeat) return;
-        if (hold) return;
-        startHold();
-      }
-    };
-    var onKeyUp = function (e) {
-      if ((e.key === ' ' || e.key === 'Enter') && dare.mode === 'hold' && hold) releaseHold();
+      e.preventDefault();
+      if (e.repeat) return;
+      onAction();
     };
 
     actionBtn.addEventListener('click', onAction);
-    actionBtn.addEventListener('pointerdown', onDown);
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { actionBtn.addEventListener(ev, onUp); });
     actionBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     document.addEventListener('visibilitychange', onVis);
     document.addEventListener('keydown', onKey);
-    document.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', function () { if (dare.mode === 'hold' && hold) releaseHold(); });
     $('[data-ov-btn]', ov).addEventListener('click', function () { s.start(); });
 
     function cleanup() {
@@ -932,7 +1220,6 @@
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener('visibilitychange', onVis);
       document.removeEventListener('keydown', onKey);
-      document.removeEventListener('keyup', onKeyUp);
       releaseActive(cleanup);
     }
     ctx.cleanup = cleanup;
@@ -943,30 +1230,34 @@
       var clock = s.tick(now);
       if (s.phase === 'running' && !ctx.finished) {
         actionBtn.hidden = false;
-        if (dare.mode === 'time') {
+        if (!isHold) {
           timerEl.textContent = secs(clock);
           bigEl.textContent = 'Go';
           if (clock >= C.MAX_RES) {
             s.reset(); showMsg('That run was over ten minutes. Start again when you are ready.');
             timerEl.textContent = '0.00 s'; bigEl.textContent = 'Ready';
           }
-        } else {
-          if (hold) {
-            var held = clock - holdStart;
-            timerEl.textContent = secs(held);
-            bigEl.textContent = held >= dare.min ? 'Hold steady' : 'Holding...';
-          } else {
-            bigEl.textContent = 'Hold';
+        } else if (holdState.running) {
+          var held = Math.max(0, clock - holdState.startedAt);
+          timerEl.textContent = secs(held);
+          bigEl.textContent = held >= dare.min ? 'Hold steady' : 'Holding...';
+          actionBtn.textContent = 'Stop timer';
+          if (held > C.MAX_RES) {
+            resetVisual('That hold was over ten minutes. Tap start and try again.');
           }
+        } else {
+          bigEl.textContent = 'Ready';
+          timerEl.textContent = '0.00 s';
+          actionBtn.textContent = 'Start timer';
         }
       } else {
-        if (s.phase !== 'paused' || dare.mode !== 'hold') actionBtn.hidden = true;
-        if (s.phase === 'ready') { timerEl.textContent = '0.00 s'; bigEl.textContent = dare.mode === 'hold' ? 'Hold' : 'Ready'; }
+        actionBtn.hidden = true;
+        if (s.phase === 'ready') { timerEl.textContent = '0.00 s'; bigEl.textContent = 'Ready'; }
       }
       syncOverlay(s, ov, {
-        kicker: dare.mode === 'hold' ? 'Hold dare' : 'Timed dare',
-        readyTitle: dare.mode === 'hold' ? 'Ready to hold?' : 'Ready for the dare?',
-        readySub: dare.mode === 'hold' ? (dare.mode === 'hold' ? 'Tap start, then press and hold the button. Minimum ' + (dare.min / 1000).toFixed(0) + ' seconds. Longer wins.' : '') : 'Tap start, do the dare, then tap stop. Fastest time wins. Self-timed.',
+        kicker: isHold ? 'Tap-timer dare' : 'Timed dare',
+        readyTitle: isHold ? 'Ready to hold?' : 'Ready for the dare?',
+        readySub: isHold ? 'Tap start, hold the pose, then tap stop when you are done. Minimum ' + minText + ' seconds. Longer wins.' : 'Tap start, do the dare, then tap stop. Fastest time wins. Self-timed.',
         startLabel: 'Start dare'
       });
       raf = requestAnimationFrame(frame);
